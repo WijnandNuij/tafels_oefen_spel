@@ -14,7 +14,6 @@
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%238c5228'/><circle cx='50' cy='52' r='34' fill='%23fff6df' stroke='%23d4a84b' stroke-width='7'/><text x='50' y='66' text-anchor='middle' font-size='44'>👑</text></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;800;900&display=swap"
         rel="stylesheet">
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <style>
         * {
@@ -1340,7 +1339,7 @@
                 <div id="pvp2-view-guest" style="display: none; flex-direction:column; align-items:center; gap:10px;">
                     <div style="font-weight:900; color:#5b21b6; font-size:1rem;">⚫ Meedoen op Telefoon 2 (Zwart)</div>
                     <div style="font-size:0.88rem; font-weight:800; color:#636e72;">Typ de 4-letter code die op Telefoon 1 (of de TV) staat:</div>
-                    <input id="pvp2-code-input" class="pvp2-code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters">
+                    <input id="pvp2-code-input" class="pvp2-code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
                     <div class="pvp2-status-pill" id="pvp2-guest-status">Klaar om te verbinden!</div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:100%;">
                         <button type="button" class="big-cta purple" id="btn-pvp2-connect" style="max-width:300px; min-height:56px; font-size:1.2rem;">🔗 VERBINDEN!</button>
@@ -1564,24 +1563,390 @@
         };
 
         // ============================================================
-        // 3. SPELSTATUS & 2-TELEFOON VERBINDING (PEERJS)
+        // 3. SPELSTATUS & 2-TELEFOON VERBINDING (WSS / MQTT 3.1.1)
         // ============================================================
-        const PEER_PREFIX = 'lerendammen-v1-';
+        const ROOM_TOPIC_PREFIX = 'tafels-spel/v2/dammen/';
         const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        // 3 onafhankelijke WSS-brokers met automatische failover (geen WebRTC/STUN/TURN/mDNS!)
+        const MQTT_BROKERS = [
+            { name: 'Mosquitto', url: 'wss://test.mosquitto.org:8081/mqtt', proto: 'mqtt' },
+            { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt', proto: 'mqtt' },
+            { name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt', proto: 'mqtt' }
+        ];
+
+        function createMqttSocket(broker, clientId, topic, handlers) {
+            const enc = new TextEncoder();
+            const dec = new TextDecoder();
+            let ws = null;
+            let pingTimer = null;
+            let closed = false;
+            let ready = false;
+            let rxBuf = new Uint8Array(0);
+
+            function encVarInt(n) {
+                const out = [];
+                do {
+                    let b = n % 128;
+                    n = Math.floor(n / 128);
+                    if (n > 0) b |= 0x80;
+                    out.push(b);
+                } while (n > 0);
+                return out;
+            }
+            function encStr(s) {
+                const b = enc.encode(s);
+                return [(b.length >> 8) & 0xff, b.length & 0xff, ...b];
+            }
+            function buildPkt(typeByte, body) {
+                return new Uint8Array([typeByte, ...encVarInt(body.length), ...body]);
+            }
+            function sendRaw(arr) {
+                if (ws && ws.readyState === 1) {
+                    try { ws.send(arr); } catch (e) { }
+                }
+            }
+            function publish(text) {
+                if (!ready || closed) return false;
+                const body = [...encStr(topic), ...enc.encode(text)];
+                sendRaw(buildPkt(0x30, body));
+                return true;
+            }
+            function close() {
+                if (closed) return;
+                closed = true;
+                ready = false;
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                if (ws) {
+                    try {
+                        if (ws.readyState === 1) ws.send(new Uint8Array([0xE0, 0x00]));
+                        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+                        ws.close();
+                    } catch (e) { }
+                    ws = null;
+                }
+            }
+
+            try {
+                ws = new WebSocket(broker.url, broker.proto);
+                ws.binaryType = 'arraybuffer';
+            } catch (e) {
+                setTimeout(() => handlers.onClose && handlers.onClose(), 0);
+                return { publish, close, isReady: () => false, broker };
+            }
+
+            ws.onopen = () => {
+                if (closed) return;
+                const body = [...encStr('MQTT'), 4, 0x02, 0, 45, ...encStr(clientId)];
+                sendRaw(buildPkt(0x10, body));
+            };
+            ws.onmessage = (ev) => {
+                if (closed) return;
+                const chunk = new Uint8Array(ev.data);
+                const merged = new Uint8Array(rxBuf.length + chunk.length);
+                merged.set(rxBuf, 0);
+                merged.set(chunk, rxBuf.length);
+                rxBuf = merged;
+
+                while (rxBuf.length >= 2) {
+                    let mult = 1, remLen = 0, idx = 1, incomplete = false;
+                    while (true) {
+                        if (idx >= rxBuf.length) { incomplete = true; break; }
+                        const b = rxBuf[idx++];
+                        remLen += (b & 0x7f) * mult;
+                        if ((b & 0x80) === 0) break;
+                        mult *= 128;
+                        if (idx > 5) { close(); handlers.onClose && handlers.onClose(); return; }
+                    }
+                    if (incomplete || rxBuf.length < idx + remLen) break;
+                    const b0 = rxBuf[0];
+                    const pktType = b0 >> 4;
+                    const body = rxBuf.subarray(idx, idx + remLen);
+                    rxBuf = rxBuf.subarray(idx + remLen);
+
+                    if (pktType === 2) {
+                        if (body.length >= 2 && body[1] === 0) {
+                            sendRaw(buildPkt(0x82, [0, 1, ...encStr(topic), 0]));
+                        } else {
+                            close();
+                            handlers.onClose && handlers.onClose();
+                            return;
+                        }
+                    } else if (pktType === 9) {
+                        ready = true;
+                        pingTimer = setInterval(() => sendRaw(new Uint8Array([0xC0, 0x00])), 20000);
+                        handlers.onReady && handlers.onReady();
+                    } else if (pktType === 3) {
+                        const qos = (b0 >> 1) & 3;
+                        const tLen = (body[0] << 8) | body[1];
+                        const pStart = 2 + tLen + (qos > 0 ? 2 : 0);
+                        const txt = dec.decode(body.subarray(pStart));
+                        handlers.onText && handlers.onText(txt);
+                    }
+                }
+            };
+            ws.onerror = () => { };
+            ws.onclose = () => {
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                const wasClosed = closed;
+                ready = false;
+                if (!wasClosed) {
+                    closed = true;
+                    handlers.onClose && handlers.onClose();
+                }
+            };
+
+            return { publish, close, isReady: () => ready && !closed, broker };
+        }
+
+        function createRoomLink(topicPrefix) {
+            let role = null;
+            let code = '';
+            let brokerIdx = 0;
+            let activeSock = null;
+            let probeSocks = [];
+            let destroyed = false;
+            let peerConnected = false;
+            let seq = 0;
+            let seenSeq = new Set();
+            let joinTimer = null;
+            let timeoutTimer = null;
+            let reconnTimer = null;
+            let callbacks = {};
+            const myId = 'd' + Math.random().toString(36).slice(2, 10);
+
+            function topic() { return topicPrefix + code; }
+            function clearTimers() {
+                if (joinTimer) { clearInterval(joinTimer); joinTimer = null; }
+                if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+                if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = null; }
+            }
+            function closeProbes(exceptSock = null) {
+                probeSocks.forEach(s => { if (s !== exceptSock) s.close(); });
+                probeSocks = exceptSock ? [exceptSock] : [];
+            }
+            function pub(sock, payload) {
+                if (!sock || !sock.isReady()) return false;
+                return sock.publish(JSON.stringify(payload));
+            }
+            function handleIncoming(txt, sock, bIdx) {
+                let msg;
+                try { msg = JSON.parse(txt); } catch (e) { return; }
+                if (!msg || msg._from === myId) return;
+
+                if (msg._sys === 'join' && role === 'host') {
+                    const isReconn = peerConnected;
+                    peerConnected = true;
+                    pub(sock, { _from: myId, _sys: 'ack', _to: msg._from });
+                    setTimeout(() => pub(sock, { _from: myId, _sys: 'ack', _to: msg._from }), 260);
+                    callbacks.onPeerOpen && callbacks.onPeerOpen(isReconn);
+                    return;
+                }
+                if (msg._sys === 'ack' && role === 'guest') {
+                    if (msg._to && msg._to !== myId) return;
+                    if (!peerConnected) {
+                        brokerIdx = bIdx;
+                        activeSock = sock;
+                        closeProbes(sock);
+                        clearTimers();
+                        peerConnected = true;
+                        callbacks.onPeerOpen && callbacks.onPeerOpen(MQTT_BROKERS[bIdx].name);
+                    }
+                    return;
+                }
+                if (msg._sys === 'bye') {
+                    if (peerConnected) {
+                        peerConnected = false;
+                        callbacks.onPeerClose && callbacks.onPeerClose();
+                    }
+                    return;
+                }
+                if (msg.data !== undefined) {
+                    const key = `${msg._from}:${msg._seq}`;
+                    if (seenSeq.has(key)) return;
+                    seenSeq.add(key);
+                    if (seenSeq.size > 400) seenSeq = new Set([...seenSeq].slice(-200));
+                    callbacks.onData && callbacks.onData(msg.data);
+                }
+            }
+            function scheduleReconnect() {
+                if (destroyed || reconnTimer || !code) return;
+                reconnTimer = setTimeout(() => {
+                    reconnTimer = null;
+                    if (destroyed) return;
+                    const idx = brokerIdx;
+                    const cid = `ts_${role[0]}_${myId}_${Math.random().toString(36).slice(2, 5)}`;
+                    const sock = createMqttSocket(MQTT_BROKERS[idx], cid, topic(), {
+                        onReady: () => {
+                            if (destroyed) { sock.close(); return; }
+                            activeSock = sock;
+                            if (role === 'guest') {
+                                pub(sock, { _from: myId, _sys: 'join' });
+                            }
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            if (activeSock === sock) activeSock = null;
+                            if (!destroyed) scheduleReconnect();
+                        }
+                    });
+                    activeSock = sock;
+                }, 1200);
+            }
+
+            function host(room, cbs) {
+                destroy();
+                destroyed = false;
+                role = 'host';
+                code = room;
+                callbacks = cbs || {};
+                let attempt = 0;
+
+                function tryNext() {
+                    if (destroyed) return;
+                    if (attempt >= MQTT_BROKERS.length) {
+                        callbacks.onError && callbacks.onError('Geen enkele spelserver bereikbaar');
+                        return;
+                    }
+                    const idx = attempt++;
+                    const broker = MQTT_BROKERS[idx];
+                    let settled = false;
+                    const cid = `ts_h_${myId}_${idx}`;
+                    const timer = setTimeout(() => {
+                        if (!settled && !destroyed) {
+                            settled = true;
+                            sock.close();
+                            tryNext();
+                        }
+                    }, 4500);
+                    const sock = createMqttSocket(broker, cid, topic(), {
+                        onReady: () => {
+                            if (settled || destroyed) { sock.close(); return; }
+                            settled = true;
+                            clearTimeout(timer);
+                            brokerIdx = idx;
+                            activeSock = sock;
+                            callbacks.onReady && callbacks.onReady(idx, broker.name);
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            clearTimeout(timer);
+                            if (destroyed) return;
+                            if (!settled) {
+                                settled = true;
+                                tryNext();
+                            } else {
+                                if (activeSock === sock) activeSock = null;
+                                scheduleReconnect();
+                            }
+                        }
+                    });
+                    activeSock = sock;
+                }
+                tryNext();
+            }
+
+            function join(room, preferredIdx, cbs) {
+                destroy();
+                destroyed = false;
+                role = 'guest';
+                code = room;
+                callbacks = cbs || {};
+                const readyNames = new Set();
+                const started = new Set();
+
+                function openBroker(idx) {
+                    if (destroyed || peerConnected || started.has(idx)) return;
+                    started.add(idx);
+                    const broker = MQTT_BROKERS[idx];
+                    const cid = `ts_g_${myId}_${idx}`;
+                    const sock = createMqttSocket(broker, cid, topic(), {
+                        onReady: () => {
+                            if (destroyed || (peerConnected && activeSock !== sock)) { sock.close(); return; }
+                            readyNames.add(broker.name);
+                            pub(sock, { _from: myId, _sys: 'join' });
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            if (destroyed) return;
+                            if (peerConnected && activeSock === sock) {
+                                activeSock = null;
+                                scheduleReconnect();
+                            }
+                        }
+                    });
+                    probeSocks.push(sock);
+                }
+
+                if (Number.isInteger(preferredIdx) && preferredIdx >= 0 && preferredIdx < MQTT_BROKERS.length) {
+                    openBroker(preferredIdx);
+                    setTimeout(() => {
+                        if (!destroyed && !peerConnected) {
+                            MQTT_BROKERS.forEach((_, i) => openBroker(i));
+                        }
+                    }, 1800);
+                } else {
+                    MQTT_BROKERS.forEach((_, i) => openBroker(i));
+                }
+
+                joinTimer = setInterval(() => {
+                    if (destroyed || peerConnected) return;
+                    probeSocks.forEach(s => { if (s.isReady()) pub(s, { _from: myId, _sys: 'join' }); });
+                }, 1000);
+
+                timeoutTimer = setTimeout(() => {
+                    if (destroyed || peerConnected) return;
+                    clearTimers();
+                    closeProbes(null);
+                    callbacks.onTimeout && callbacks.onTimeout([...readyNames]);
+                }, 12000);
+            }
+
+            function send(data) {
+                if (destroyed || !activeSock || !activeSock.isReady()) return false;
+                return pub(activeSock, { _from: myId, _seq: ++seq, data });
+            }
+
+            function ensureAlive() {
+                if (destroyed || !code) return;
+                if (peerConnected && (!activeSock || !activeSock.isReady())) {
+                    scheduleReconnect();
+                } else if (role === 'host' && (!activeSock || !activeSock.isReady())) {
+                    scheduleReconnect();
+                }
+            }
+
+            function destroy(sendBye = false) {
+                if (sendBye && activeSock && activeSock.isReady()) {
+                    pub(activeSock, { _from: myId, _sys: 'bye' });
+                }
+                destroyed = true;
+                peerConnected = false;
+                clearTimers();
+                closeProbes(null);
+                if (activeSock) { activeSock.close(); activeSock = null; }
+                seenSeq.clear();
+            }
+
+            return { host, join, send, destroy, ensureAlive, isConnected: () => peerConnected && !destroyed };
+        }
 
         let gameMode = 'ai'; // 'ai' | 'pvp' | 'pvp2'
         let maxUnlockedLevel = getSavedMaxLevel();
         let currentLevel = Math.min(maxUnlockedLevel, 10);
         let autoHintEnabled = loadStorage('dammenAutoHint', true);
 
-        // 2-Telefoon PeerJS status
-        let peer = null;
-        let conn = null;
+        // 2-Telefoon RoomLink status
+        let roomLink = null;
+        let preferredBrokerIdx = null;
         let netRole = null; // 'host' (Wit) | 'guest' (Zwart) | null
         let myColor = WHITE;
         let roomCode = '';
         let netConnected = false;
-        let hostIdRetried = false;
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && roomLink) roomLink.ensureAlive();
+        });
 
         let board = [];
         let currentPlayer = WHITE;
@@ -1593,10 +1958,10 @@
         }
 
         function cleanupPeer() {
-            try { if (conn) conn.close(); } catch (e) { }
-            try { if (peer) peer.destroy(); } catch (e) { }
-            conn = null;
-            peer = null;
+            if (roomLink) {
+                roomLink.destroy(true);
+                roomLink = null;
+            }
             netConnected = false;
         }
 
@@ -1608,9 +1973,29 @@
             return s;
         }
 
+        function getCleanBaseUrl() {
+            if (window.location.protocol === 'file:') return window.location.href.split('?')[0].split('#')[0];
+            return window.location.origin + window.location.pathname;
+        }
+
+        function renderHostQR(code, bIdx = null) {
+            const bParam = Number.isInteger(bIdx) ? `&b=${bIdx}` : '';
+            const joinUrl = `${getCleanBaseUrl()}?join=${code}${bParam}`;
+            const qrBox = document.getElementById('pvp2-qr-container');
+            qrBox.innerHTML = '';
+            try {
+                if (window.qrcode) {
+                    const qr = window.qrcode(0, 'M');
+                    qr.addData(joinUrl);
+                    qr.make();
+                    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4 });
+                }
+            } catch (e) { }
+        }
+
         function sendNetMsg(obj) {
-            if (conn && conn.open) {
-                try { conn.send(obj); } catch (e) { }
+            if (roomLink && roomLink.isConnected()) {
+                roomLink.send(obj);
             }
         }
 
@@ -2738,7 +3123,7 @@
         }
 
         // ============================================================
-        // 9B. 2-TELEFOON MULTIPLAYER LOBBY & PEERJS SYNC
+        // 9B. 2-TELEFOON MULTIPLAYER LOBBY & WSS SYNC
         // ============================================================
         function setPvp2View(view) {
             document.getElementById('pvp2-view-choice').style.display = view === 'choice' ? 'block' : 'none';
@@ -2757,7 +3142,6 @@
             cleanupPeer();
             netRole = 'host';
             myColor = WHITE;
-            hostIdRetried = false;
             setPvp2View('host');
             initHostPeer();
         }
@@ -2769,57 +3153,46 @@
             const startBtn = document.getElementById('btn-pvp2-start');
             startBtn.disabled = true;
             startBtn.textContent = '▶ START POTJE (wacht op speler 2)';
-            setPillStatus('pvp2-host-status', '⏳ Verbinden met kamerserver…');
+            setPillStatus('pvp2-host-status', '⏳ Verbinden met spelserver…');
 
-            const joinUrl = `${window.location.href.split('?')[0]}?join=${roomCode}`;
-            const qrBox = document.getElementById('pvp2-qr-container');
-            qrBox.innerHTML = '';
-            try {
-                if (window.qrcode) {
-                    const qr = window.qrcode(0, 'M');
-                    qr.addData(joinUrl);
-                    qr.make();
-                    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2 });
-                }
-            } catch (e) { }
+            renderHostQR(roomCode);
 
-            if (typeof Peer === 'undefined') {
-                setPillStatus('pvp2-host-status', '⚠️ Offline — kies "2 Spelers (1 scherm)" voor zonder internet.', 'error');
-                return;
-            }
-
-            peer = new Peer(PEER_PREFIX + roomCode, { debug: 0 });
-            peer.on('open', () => {
-                setPillStatus('pvp2-host-status', `⏳ Wachten op Telefoon 2 (code ${roomCode})…`);
-            });
-            peer.on('connection', (c) => {
-                if (conn && conn.open) {
-                    try { conn.close(); } catch (e) { }
-                }
-                conn = c;
-                c.on('open', () => {
+            roomLink = createRoomLink(ROOM_TOPIC_PREFIX);
+            roomLink.host(roomCode, {
+                onReady: (bIdx, brokerName) => {
+                    renderHostQR(roomCode, bIdx);
+                    setPillStatus('pvp2-host-status', `⏳ Wachten op Telefoon 2 (code ${roomCode}) · ${brokerName} ✓`);
+                },
+                onPeerOpen: (isReconnect) => {
                     netConnected = true;
-                    SoundFX.king();
+                    if (!isReconnect) SoundFX.king();
                     setPillStatus('pvp2-host-status', '✅ Telefoon 2 (Zwart) is verbonden!', 'connected');
                     startBtn.disabled = false;
                     startBtn.textContent = '▶ START POTJE (2 TELEFOONS)!';
-                    sendNetMsg({ type: 'lobbyReady', roomCode });
-                });
-                c.on('data', handleNetMessage);
-                c.on('close', handlePeerDisconnected);
-            });
-            peer.on('error', (err) => {
-                if (err && err.type === 'unavailable-id' && !hostIdRetried) {
-                    hostIdRetried = true;
-                    initHostPeer();
-                    return;
+                    if (gameActive) {
+                        sendNetMsg({
+                            type: 'syncState',
+                            board: copyBoard(board),
+                            currentPlayer,
+                            lastMoveFrom,
+                            lastMoveTo,
+                            quietKingPlies
+                        });
+                    } else {
+                        sendNetMsg({ type: 'lobbyReady', roomCode });
+                    }
+                },
+                onData: handleNetMessage,
+                onPeerClose: handlePeerDisconnected,
+                onError: () => {
+                    setPillStatus('pvp2-host-status', '⚠️ Geen spelserver bereikbaar — controleer Wi-Fi of speel op 1 scherm.', 'error');
                 }
-                setPillStatus('pvp2-host-status', '⚠️ Netwerk-storing — tik op "Nieuwe code" of speel op 1 scherm.', 'error');
             });
         }
 
-        function openPvp2GuestLobby(prefillCode = '') {
+        function openPvp2GuestLobby(prefillCode = '', bIdx = null) {
             cleanupPeer();
+            preferredBrokerIdx = Number.isInteger(bIdx) ? bIdx : null;
             netRole = 'guest';
             myColor = BLACK;
             setPvp2View('guest');
@@ -2830,19 +3203,16 @@
             btn.textContent = '🔗 VERBINDEN!';
             setPillStatus('pvp2-guest-status', 'Klaar om te verbinden!');
             if (input.value.length === 4) {
-                setTimeout(() => connectAsGuest(true), 250);
+                setTimeout(() => connectAsGuest(true), 200);
             }
         }
 
         function connectAsGuest(fromAuto = false) {
             const input = document.getElementById('pvp2-code-input');
-            const code = input.value.trim().toUpperCase();
+            const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+            input.value = code;
             if (code.length !== 4) {
                 setPillStatus('pvp2-guest-status', '⚠️ Vul alle 4 tekens van Telefoon 1 in!', 'error');
-                return;
-            }
-            if (typeof Peer === 'undefined') {
-                setPillStatus('pvp2-guest-status', '⚠️ Geen internetverbinding voor 2 telefoons.', 'error');
                 return;
             }
             if (!fromAuto) {
@@ -2854,25 +3224,30 @@
             const btn = document.getElementById('btn-pvp2-connect');
             btn.disabled = true;
             btn.textContent = '⏳ Verbinden…';
-            setPillStatus('pvp2-guest-status', `⏳ Verbinden met kamer ${code}…`);
+            setPillStatus('pvp2-guest-status', `⏳ Zoeken naar kamer ${code}…`);
 
-            peer = new Peer(undefined, { debug: 0 });
-            peer.on('open', () => {
-                conn = peer.connect(PEER_PREFIX + code, { reliable: true });
-                conn.on('open', () => {
+            roomLink = createRoomLink(ROOM_TOPIC_PREFIX);
+            roomLink.join(code, fromAuto ? preferredBrokerIdx : null, {
+                onPeerOpen: (brokerName) => {
                     netConnected = true;
                     SoundFX.king();
-                    setPillStatus('pvp2-guest-status', '✅ Verbonden! Wachten tot Telefoon 1 op START tikt…', 'connected');
+                    setPillStatus('pvp2-guest-status', `✅ Verbonden (${brokerName})! Wachten tot Telefoon 1 op START tikt…`, 'connected');
                     btn.disabled = true;
                     btn.textContent = '✅ Verbonden (wachten op start)';
-                });
-                conn.on('data', handleNetMessage);
-                conn.on('close', handlePeerDisconnected);
-            });
-            peer.on('error', () => {
-                setPillStatus('pvp2-guest-status', '⚠️ Kamer niet gevonden — controleer de 4-letter code!', 'error');
-                btn.disabled = false;
-                btn.textContent = '🔗 VERBINDEN!';
+                },
+                onData: handleNetMessage,
+                onPeerClose: handlePeerDisconnected,
+                onTimeout: (readyBrokers) => {
+                    setPillStatus(
+                        'pvp2-guest-status',
+                        readyBrokers.length > 0
+                            ? `⚠️ Kamer ${code} niet gevonden — klopt de 4-letter code op Telefoon 1?`
+                            : '⚠️ Kan geen spelserver bereiken — controleer Wi-Fi / internet!',
+                        'error'
+                    );
+                    btn.disabled = false;
+                    btn.textContent = '🔄 OPNIEUW VERBINDEN!';
+                }
             });
         }
 
@@ -2906,6 +3281,24 @@
                 SoundFX.king();
                 startGame();
                 setTimeout(fitBoardSize, 60);
+            } else if (msg.type === 'syncState' && Array.isArray(msg.board)) {
+                board = msg.board;
+                currentPlayer = msg.currentPlayer;
+                lastMoveFrom = msg.lastMoveFrom || null;
+                lastMoveTo = msg.lastMoveTo || null;
+                quietKingPlies = msg.quietKingPlies || 0;
+                selectedPiece = null;
+                isMultiJumping = false;
+                activeSequences = [];
+                pendingCaptured = [];
+                gameActive = true;
+                hideAllOverlays();
+                refreshLegalActions();
+                updateOpponentHeader();
+                updateScoreboard();
+                updateStatusBanner();
+                renderBoard();
+                setTimeout(fitBoardSize, 60);
             } else if (msg.type === 'step') {
                 handleRemoteStep(msg);
             } else if (msg.type === 'leaveGame') {
@@ -2932,7 +3325,7 @@
 
         function openStartMenu(keepPeer = false) {
             if (!keepPeer && gameMode === 'pvp2') {
-                if (conn && conn.open) sendNetMsg({ type: 'leaveGame' });
+                if (roomLink && roomLink.isConnected()) sendNetMsg({ type: 'leaveGame' });
                 cleanupPeer();
                 netRole = null;
                 setPvp2View('choice');
@@ -3098,7 +3491,7 @@
         document.getElementById('tab-pvp2').addEventListener('click', () => {
             SoundFX.select();
             gameMode = 'pvp2';
-            if (!peer) setPvp2View('choice');
+            if (!roomLink) setPvp2View('choice');
             updateMenuModeUI();
         });
 
@@ -3123,7 +3516,6 @@
 
         document.getElementById('btn-pvp2-new-code').addEventListener('click', () => {
             SoundFX.select();
-            hostIdRetried = false;
             initHostPeer();
         });
 
@@ -3318,10 +3710,12 @@
         (function checkAutoJoin() {
             const params = new URLSearchParams(window.location.search);
             const joinCode = params.get('join');
+            const bParam = params.get('b');
+            const bIdx = bParam !== null ? parseInt(bParam, 10) : null;
             if (joinCode) {
                 gameMode = 'pvp2';
                 updateMenuModeUI();
-                openPvp2GuestLobby(joinCode.slice(0, 4));
+                openPvp2GuestLobby(joinCode.slice(0, 4), Number.isFinite(bIdx) ? bIdx : null);
             }
         })();
     </script>

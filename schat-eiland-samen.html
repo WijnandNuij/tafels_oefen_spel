@@ -14,7 +14,6 @@
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;800;900&display=swap"
         rel="stylesheet">
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <style>
         * {
@@ -848,12 +847,12 @@
 
             <div style="margin:10px 0 14px 0;">
                 <input id="join-code-input" class="code-input" maxlength="4" placeholder="ABCD" autocomplete="off"
-                    autocapitalize="characters">
+                    autocorrect="off" autocapitalize="characters" spellcheck="false">
             </div>
 
             <div class="status-pill" id="join-status" style="margin-bottom:14px;">Klaar om te verbinden!</div>
 
-            <button class="big-btn btn-purple" onclick="connectAsToddler()">🔗 VERBINDEN MET 7 JAAR!</button>
+            <button class="big-btn btn-purple" id="join-connect-btn" onclick="connectAsToddler()">🔗 VERBINDEN MET 7 JAAR!</button>
         </div>
     </div>
 
@@ -923,7 +922,7 @@
         // ============================================================================
         // SCHAT-EILAND: DE DUBBELE SLEUTEL — 2-Telefoon Co-Op (7 jaar + 3 jaar)
         // ============================================================================
-        const PEER_PREFIX = 'schateiland-v1-';
+        const ROOM_TOPIC_PREFIX = 'tafels-spel/v2/schateiland/';
         const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
         const STOPS = [
@@ -1037,26 +1036,423 @@
             showOnly('role-screen');
         }
 
-        // --- PeerJS Verbinding ---
-        let peer = null;
-        let conn = null;
+        // --- 2-Telefoon Verbinding (WSS / MQTT 3.1.1 met automatische 3-server failover) ---
+        // Geen WebRTC / STUN / TURN / mDNS nodig: werkt altijd op Android Wi-Fi & 4G/5G!
+        const MQTT_BROKERS = [
+            { name: 'Mosquitto', url: 'wss://test.mosquitto.org:8081/mqtt', proto: 'mqtt' },
+            { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt', proto: 'mqtt' },
+            { name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt', proto: 'mqtt' }
+        ];
+
+        function createMqttSocket(broker, clientId, topic, handlers) {
+            const enc = new TextEncoder();
+            const dec = new TextDecoder();
+            let ws = null;
+            let pingTimer = null;
+            let closed = false;
+            let ready = false;
+            let rxBuf = new Uint8Array(0);
+
+            function encVarInt(n) {
+                const out = [];
+                do {
+                    let b = n % 128;
+                    n = Math.floor(n / 128);
+                    if (n > 0) b |= 0x80;
+                    out.push(b);
+                } while (n > 0);
+                return out;
+            }
+            function encStr(s) {
+                const b = enc.encode(s);
+                return [(b.length >> 8) & 0xff, b.length & 0xff, ...b];
+            }
+            function buildPkt(typeByte, body) {
+                return new Uint8Array([typeByte, ...encVarInt(body.length), ...body]);
+            }
+            function sendRaw(arr) {
+                if (ws && ws.readyState === 1) {
+                    try { ws.send(arr); } catch { }
+                }
+            }
+            function publish(text) {
+                if (!ready || closed) return false;
+                const body = [...encStr(topic), ...enc.encode(text)];
+                sendRaw(buildPkt(0x30, body));
+                return true;
+            }
+            function close() {
+                if (closed) return;
+                closed = true;
+                ready = false;
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                if (ws) {
+                    try {
+                        if (ws.readyState === 1) ws.send(new Uint8Array([0xE0, 0x00]));
+                        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+                        ws.close();
+                    } catch { }
+                    ws = null;
+                }
+            }
+
+            try {
+                ws = new WebSocket(broker.url, broker.proto);
+                ws.binaryType = 'arraybuffer';
+            } catch (e) {
+                setTimeout(() => handlers.onClose && handlers.onClose(), 0);
+                return { publish, close, isReady: () => false, broker };
+            }
+
+            ws.onopen = () => {
+                if (closed) return;
+                const body = [...encStr('MQTT'), 4, 0x02, 0, 45, ...encStr(clientId)];
+                sendRaw(buildPkt(0x10, body));
+            };
+            ws.onmessage = (ev) => {
+                if (closed) return;
+                const chunk = new Uint8Array(ev.data);
+                const merged = new Uint8Array(rxBuf.length + chunk.length);
+                merged.set(rxBuf, 0);
+                merged.set(chunk, rxBuf.length);
+                rxBuf = merged;
+
+                while (rxBuf.length >= 2) {
+                    let mult = 1, remLen = 0, idx = 1, incomplete = false;
+                    while (true) {
+                        if (idx >= rxBuf.length) { incomplete = true; break; }
+                        const b = rxBuf[idx++];
+                        remLen += (b & 0x7f) * mult;
+                        if ((b & 0x80) === 0) break;
+                        mult *= 128;
+                        if (idx > 5) { close(); handlers.onClose && handlers.onClose(); return; }
+                    }
+                    if (incomplete || rxBuf.length < idx + remLen) break;
+                    const b0 = rxBuf[0];
+                    const pktType = b0 >> 4;
+                    const body = rxBuf.subarray(idx, idx + remLen);
+                    rxBuf = rxBuf.subarray(idx + remLen);
+
+                    if (pktType === 2) {
+                        if (body.length >= 2 && body[1] === 0) {
+                            sendRaw(buildPkt(0x82, [0, 1, ...encStr(topic), 0]));
+                        } else {
+                            close();
+                            handlers.onClose && handlers.onClose();
+                            return;
+                        }
+                    } else if (pktType === 9) {
+                        ready = true;
+                        pingTimer = setInterval(() => sendRaw(new Uint8Array([0xC0, 0x00])), 20000);
+                        handlers.onReady && handlers.onReady();
+                    } else if (pktType === 3) {
+                        const qos = (b0 >> 1) & 3;
+                        const tLen = (body[0] << 8) | body[1];
+                        const pStart = 2 + tLen + (qos > 0 ? 2 : 0);
+                        const txt = dec.decode(body.subarray(pStart));
+                        handlers.onText && handlers.onText(txt);
+                    }
+                }
+            };
+            ws.onerror = () => { };
+            ws.onclose = () => {
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                const wasClosed = closed;
+                ready = false;
+                if (!wasClosed) {
+                    closed = true;
+                    handlers.onClose && handlers.onClose();
+                }
+            };
+
+            return { publish, close, isReady: () => ready && !closed, broker };
+        }
+
+        function createRoomLink(topicPrefix) {
+            let role = null;
+            let code = '';
+            let brokerIdx = 0;
+            let activeSock = null;
+            let probeSocks = [];
+            let destroyed = false;
+            let peerConnected = false;
+            let activePeerId = null;
+            let seq = 0;
+            let seenSeq = new Set();
+            let joinTimer = null;
+            let timeoutTimer = null;
+            let reconnTimer = null;
+            let callbacks = {};
+            const myId = 's' + Math.random().toString(36).slice(2, 10);
+
+            function topic() { return topicPrefix + code; }
+            function clearTimers() {
+                if (joinTimer) { clearInterval(joinTimer); joinTimer = null; }
+                if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+                if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = null; }
+            }
+            function closeProbes(exceptSock = null) {
+                probeSocks.forEach(s => { if (s !== exceptSock) s.close(); });
+                probeSocks = exceptSock ? [exceptSock] : [];
+            }
+            function pub(sock, payload) {
+                if (!sock || !sock.isReady()) return false;
+                return sock.publish(JSON.stringify(payload));
+            }
+            function handleIncoming(txt, sock, bIdx) {
+                let msg;
+                try { msg = JSON.parse(txt); } catch { return; }
+                if (!msg || msg._from === myId) return;
+
+                if (msg._sys === 'join' && role === 'host') {
+                    const isReconn = peerConnected;
+                    activePeerId = msg._from;
+                    peerConnected = true;
+                    pub(sock, { _from: myId, _sys: 'ack', _to: msg._from });
+                    setTimeout(() => pub(sock, { _from: myId, _sys: 'ack', _to: msg._from }), 260);
+                    callbacks.onPeerOpen && callbacks.onPeerOpen(isReconn);
+                    return;
+                }
+                if (msg._sys === 'ack' && role === 'guest') {
+                    if (msg._to && msg._to !== myId) return;
+                    if (!peerConnected) {
+                        brokerIdx = bIdx;
+                        activeSock = sock;
+                        closeProbes(sock);
+                        clearTimers();
+                        peerConnected = true;
+                        callbacks.onPeerOpen && callbacks.onPeerOpen(MQTT_BROKERS[bIdx].name);
+                    }
+                    return;
+                }
+                if (msg._sys === 'bye') {
+                    if (peerConnected) {
+                        peerConnected = false;
+                        callbacks.onPeerClose && callbacks.onPeerClose();
+                    }
+                    return;
+                }
+                if (msg.data !== undefined) {
+                    const key = `${msg._from}:${msg._seq}`;
+                    if (seenSeq.has(key)) return;
+                    seenSeq.add(key);
+                    if (seenSeq.size > 400) seenSeq = new Set([...seenSeq].slice(-200));
+                    callbacks.onData && callbacks.onData(msg.data);
+                }
+            }
+            function scheduleReconnect() {
+                if (destroyed || reconnTimer || !code) return;
+                reconnTimer = setTimeout(() => {
+                    reconnTimer = null;
+                    if (destroyed) return;
+                    const idx = brokerIdx;
+                    const cid = `ts_${role[0]}_${myId}_${Math.random().toString(36).slice(2, 5)}`;
+                    const sock = createMqttSocket(MQTT_BROKERS[idx], cid, topic(), {
+                        onReady: () => {
+                            if (destroyed) { sock.close(); return; }
+                            activeSock = sock;
+                            if (role === 'guest') {
+                                pub(sock, { _from: myId, _sys: 'join' });
+                            }
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            if (activeSock === sock) activeSock = null;
+                            if (!destroyed) scheduleReconnect();
+                        }
+                    });
+                    activeSock = sock;
+                }, 1200);
+            }
+
+            function host(room, cbs) {
+                destroy();
+                destroyed = false;
+                role = 'host';
+                code = room;
+                callbacks = cbs || {};
+                let attempt = 0;
+
+                function tryNext() {
+                    if (destroyed) return;
+                    if (attempt >= MQTT_BROKERS.length) {
+                        callbacks.onError && callbacks.onError('Geen enkele spelserver bereikbaar');
+                        return;
+                    }
+                    const idx = attempt++;
+                    const broker = MQTT_BROKERS[idx];
+                    let settled = false;
+                    const cid = `ts_h_${myId}_${idx}`;
+                    const timer = setTimeout(() => {
+                        if (!settled && !destroyed) {
+                            settled = true;
+                            sock.close();
+                            tryNext();
+                        }
+                    }, 4500);
+                    const sock = createMqttSocket(broker, cid, topic(), {
+                        onReady: () => {
+                            if (settled || destroyed) { sock.close(); return; }
+                            settled = true;
+                            clearTimeout(timer);
+                            brokerIdx = idx;
+                            activeSock = sock;
+                            callbacks.onReady && callbacks.onReady(idx, broker.name);
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            clearTimeout(timer);
+                            if (destroyed) return;
+                            if (!settled) {
+                                settled = true;
+                                tryNext();
+                            } else {
+                                if (activeSock === sock) activeSock = null;
+                                scheduleReconnect();
+                            }
+                        }
+                    });
+                    activeSock = sock;
+                }
+                tryNext();
+            }
+
+            function join(room, preferredIdx, cbs) {
+                destroy();
+                destroyed = false;
+                role = 'guest';
+                code = room;
+                callbacks = cbs || {};
+                const readyNames = new Set();
+                const started = new Set();
+
+                function openBroker(idx) {
+                    if (destroyed || peerConnected || started.has(idx)) return;
+                    started.add(idx);
+                    const broker = MQTT_BROKERS[idx];
+                    const cid = `ts_g_${myId}_${idx}`;
+                    const sock = createMqttSocket(broker, cid, topic(), {
+                        onReady: () => {
+                            if (destroyed || (peerConnected && activeSock !== sock)) { sock.close(); return; }
+                            readyNames.add(broker.name);
+                            pub(sock, { _from: myId, _sys: 'join' });
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            if (destroyed) return;
+                            if (peerConnected && activeSock === sock) {
+                                activeSock = null;
+                                scheduleReconnect();
+                            }
+                        }
+                    });
+                    probeSocks.push(sock);
+                }
+
+                if (Number.isInteger(preferredIdx) && preferredIdx >= 0 && preferredIdx < MQTT_BROKERS.length) {
+                    openBroker(preferredIdx);
+                    setTimeout(() => {
+                        if (!destroyed && !peerConnected) {
+                            MQTT_BROKERS.forEach((_, i) => openBroker(i));
+                        }
+                    }, 1800);
+                } else {
+                    MQTT_BROKERS.forEach((_, i) => openBroker(i));
+                }
+
+                joinTimer = setInterval(() => {
+                    if (destroyed || peerConnected) return;
+                    probeSocks.forEach(s => { if (s.isReady()) pub(s, { _from: myId, _sys: 'join' }); });
+                }, 1000);
+
+                timeoutTimer = setTimeout(() => {
+                    if (destroyed || peerConnected) return;
+                    clearTimers();
+                    closeProbes(null);
+                    callbacks.onTimeout && callbacks.onTimeout([...readyNames]);
+                }, 12000);
+            }
+
+            function send(data) {
+                if (destroyed || !activeSock || !activeSock.isReady()) return false;
+                return pub(activeSock, { _from: myId, _seq: ++seq, data });
+            }
+
+            function ensureAlive() {
+                if (destroyed || !code) return;
+                if (peerConnected && (!activeSock || !activeSock.isReady())) {
+                    scheduleReconnect();
+                } else if (role === 'host' && (!activeSock || !activeSock.isReady())) {
+                    scheduleReconnect();
+                }
+            }
+
+            function destroy(sendBye = false) {
+                if (sendBye && activeSock && activeSock.isReady()) {
+                    pub(activeSock, { _from: myId, _sys: 'bye' });
+                }
+                destroyed = true;
+                peerConnected = false;
+                activePeerId = null;
+                clearTimers();
+                closeProbes(null);
+                if (activeSock) { activeSock.close(); activeSock = null; }
+                seenSeq.clear();
+            }
+
+            return { host, join, send, destroy, ensureAlive, isConnected: () => peerConnected && !destroyed };
+        }
+
+        let roomLink = null;
         let roomCode = '';
+        let preferredBrokerIdx = null;
         let isSinglePhone = false;
         let hostTopic = 'tafels';
+        let lastToddlerMsg = null;
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && roomLink) roomLink.ensureAlive();
+        });
+        window.addEventListener('beforeunload', () => {
+            if (roomLink) roomLink.destroy(true);
+        });
 
         function cleanupPeer() {
-            try { if (conn) conn.close(); } catch { }
-            try { if (peer) peer.destroy(); } catch { }
-            conn = null; peer = null;
+            if (roomLink) {
+                roomLink.destroy(true);
+                roomLink = null;
+            }
+            lastToddlerMsg = null;
         }
         function makeRoomCode() {
             let s = '';
             for (let i = 0; i < 4; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
             return s;
         }
+        function getCleanBaseUrl() {
+            if (window.location.protocol === 'file:') return window.location.href.split('?')[0].split('#')[0];
+            return window.location.origin + window.location.pathname;
+        }
+        function renderHostQR(code, bIdx = null) {
+            const bParam = Number.isInteger(bIdx) ? `&b=${bIdx}` : '';
+            const joinUrl = `${getCleanBaseUrl()}?join=${code}&role=age3${bParam}`;
+            const qrBox = document.getElementById('qr-container');
+            qrBox.innerHTML = '';
+            try {
+                if (window.qrcode) {
+                    const qr = window.qrcode(0, 'M');
+                    qr.addData(joinUrl);
+                    qr.make();
+                    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4 });
+                }
+            } catch { }
+        }
         function sendMsg(obj) {
-            if (conn && conn.open) {
-                try { conn.send(obj); } catch { }
+            if (obj && obj.type && !['toddlerKeyPick', 'toddlerDragonTap'].includes(obj.type)) {
+                lastToddlerMsg = obj;
+            }
+            if (roomLink && roomLink.isConnected()) {
+                roomLink.send(obj);
             }
         }
         function pickTopic(t) {
@@ -1073,51 +1469,40 @@
             document.getElementById('room-code-text').textContent = roomCode;
             const statusEl = document.getElementById('host-conn-status');
             statusEl.className = 'status-pill';
-            statusEl.textContent = '⏳ Verbinden met kamerserver…';
+            statusEl.textContent = '⏳ Verbinden met spelserver…';
             const startBtn = document.getElementById('host-start-btn');
             startBtn.disabled = true; startBtn.style.opacity = '0.55';
             startBtn.textContent = '🗺️ OP SCHATTENJACHT! (wacht op 3 jaar)';
 
-            const joinUrl = `${window.location.href.split('?')[0]}?join=${roomCode}&role=age3`;
-            const qrBox = document.getElementById('qr-container');
-            qrBox.innerHTML = '';
-            try {
-                if (window.qrcode) {
-                    const qr = window.qrcode(0, 'M');
-                    qr.addData(joinUrl);
-                    qr.make();
-                    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2 });
-                }
-            } catch { }
+            renderHostQR(roomCode);
 
-            if (typeof Peer === 'undefined') {
-                statusEl.textContent = '⚠️ Offline — gebruik "Samen op 1 telefoon" hieronder';
-                return;
-            }
-
-            peer = new Peer(PEER_PREFIX + roomCode, { debug: 0 });
-            peer.on('open', () => {
-                statusEl.textContent = `⏳ Wachten op telefoon van 3 jaar (code ${roomCode})…`;
-            });
-            peer.on('connection', (c) => {
-                conn = c;
-                c.on('open', () => {
-                    sfxChestOpen();
+            roomLink = createRoomLink(ROOM_TOPIC_PREFIX);
+            roomLink.host(roomCode, {
+                onReady: (bIdx, brokerName) => {
+                    renderHostQR(roomCode, bIdx);
+                    statusEl.textContent = `⏳ Wachten op telefoon van 3 jaar (code ${roomCode}) · ${brokerName} ✓`;
+                },
+                onPeerOpen: (isReconnect) => {
+                    if (!isReconnect) sfxChestOpen();
                     statusEl.className = 'status-pill connected';
                     statusEl.textContent = '✅ 3 jaar (Sleutel-Bewaker) is verbonden!';
                     startBtn.disabled = false;
                     startBtn.style.opacity = '1';
                     startBtn.textContent = '🗺️ START SCHATTENJACHT! 🐉';
-                    sendMsg({ type: 'welcome', text: 'Verbonden met 7 jaar! Even wachten op de schatkaart…' });
-                });
-                c.on('data', handleHostReceive);
-                c.on('close', () => {
+                    if (document.getElementById('host-game-screen').classList.contains('active') && lastToddlerMsg) {
+                        roomLink.send(lastToddlerMsg);
+                    } else {
+                        sendMsg({ type: 'welcome', text: 'Verbonden met 7 jaar! Even wachten op de schatkaart…' });
+                    }
+                },
+                onData: handleHostReceive,
+                onPeerClose: () => {
                     statusEl.className = 'status-pill';
-                    statusEl.textContent = '⚠️ Verbinding verbroken — scan opnieuw met telefoon 2';
-                });
-            });
-            peer.on('error', () => {
-                statusEl.textContent = '⚠️ Netwerk-wachtrij — probeer opnieuw of speel op 1 telefoon';
+                    statusEl.textContent = '⚠️ Telefoon 2 gestopt — scan opnieuw of verbind opnieuw';
+                },
+                onError: () => {
+                    statusEl.textContent = '⚠️ Geen internet/spelserver — gebruik "Samen op 1 telefoon" hieronder';
+                }
             });
         }
 
@@ -1128,44 +1513,57 @@
         }
 
         // --- CLIENT JOIN (3 JAAR) ---
-        function openJoinScreen(prefillCode = '') {
+        function openJoinScreen(prefillCode = '', bIdx = null) {
             cleanupPeer();
+            preferredBrokerIdx = Number.isInteger(bIdx) ? bIdx : null;
             showOnly('join-screen');
-            document.getElementById('join-code-input').value = prefillCode.toUpperCase();
+            const inp = document.getElementById('join-code-input');
+            const clean = prefillCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+            inp.value = clean;
+            const btn = document.getElementById('join-connect-btn');
+            if (btn) { btn.disabled = false; btn.textContent = '🔗 VERBINDEN MET 7 JAAR!'; }
             document.getElementById('join-status').className = 'status-pill';
             document.getElementById('join-status').textContent = 'Klaar om te verbinden!';
-            if (prefillCode.length === 4) setTimeout(() => connectAsToddler(true), 250);
+            if (clean.length === 4) setTimeout(() => connectAsToddler(true), 200);
         }
 
         function connectAsToddler(fromAuto = false) {
-            const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+            const inp = document.getElementById('join-code-input');
+            const code = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+            inp.value = code;
             const st = document.getElementById('join-status');
+            const btn = document.getElementById('join-connect-btn');
             if (code.length !== 4) { st.textContent = '⚠️ Vul alle 4 tekens van de TV in!'; return; }
-            if (typeof Peer === 'undefined') { st.textContent = '⚠️ Geen internetverbinding voor 2-telefoon koppeling.'; return; }
             if (!fromAuto) enterFullscreen();
             cleanupPeer();
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Verbinden…'; }
             st.className = 'status-pill';
-            st.textContent = `⏳ Verbinden met eiland ${code}…`;
+            st.textContent = `⏳ Zoeken naar eiland ${code}…`;
 
-            peer = new Peer(undefined, { debug: 0 });
-            peer.on('open', () => {
-                conn = peer.connect(PEER_PREFIX + code, { reliable: true });
-                conn.on('open', () => {
+            roomLink = createRoomLink(ROOM_TOPIC_PREFIX);
+            roomLink.join(code, fromAuto ? preferredBrokerIdx : null, {
+                onPeerOpen: (brokerName) => {
                     sfxChestOpen();
                     st.className = 'status-pill connected';
-                    st.textContent = '✅ Verbonden met 7 jaar!';
+                    st.textContent = `✅ Verbonden met 7 jaar (${brokerName})!`;
+                    if (btn) { btn.disabled = false; btn.textContent = '🔗 VERBINDEN MET 7 JAAR!'; }
                     showOnly('toddler-screen');
                     renderToddlerWaiting('⏳ 7 jaar opent de schatkaart…');
-                });
-                conn.on('data', handleToddlerReceive);
-                conn.on('close', () => {
+                },
+                onData: handleToddlerReceive,
+                onPeerClose: () => {
                     showOnly('join-screen');
                     st.className = 'status-pill';
-                    st.textContent = '⚠️ Verbinding gestopt — klik nog eens op Verbinden';
-                });
-            });
-            peer.on('error', () => {
-                st.textContent = '⚠️ Kamer niet gevonden — controleer de 4-letter code!';
+                    st.textContent = '⚠️ Telefoon 1 gestopt — tik op Verbinden voor een nieuw spel';
+                    if (btn) { btn.disabled = false; btn.textContent = '🔗 VERBINDEN MET 7 JAAR!'; }
+                },
+                onTimeout: (readyBrokers) => {
+                    st.className = 'status-pill';
+                    st.textContent = readyBrokers.length > 0
+                        ? `⚠️ Kamer ${code} niet gevonden — klopt de 4-letter code op Telefoon 1?`
+                        : '⚠️ Kan geen spelserver bereiken — controleer Wi-Fi / internet!';
+                    if (btn) { btn.disabled = false; btn.textContent = '🔄 OPNIEUW VERBINDEN!'; }
+                }
             });
         }
 
@@ -1644,11 +2042,13 @@
         }
         requestAnimationFrame(animLoop);
 
-        // Auto-join via QR code (?join=ABCD&role=age3)
+        // Auto-join via QR code (?join=ABCD&role=age3&b=0)
         (function checkAutoJoin() {
             const params = new URLSearchParams(window.location.search);
             const joinCode = params.get('join');
-            if (joinCode) openJoinScreen(joinCode.slice(0, 4));
+            const bParam = params.get('b');
+            const bIdx = bParam !== null ? parseInt(bParam, 10) : null;
+            if (joinCode) openJoinScreen(joinCode.slice(0, 4), Number.isFinite(bIdx) ? bIdx : null);
         })();
     </script>
 </body>
