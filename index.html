@@ -93,10 +93,36 @@
             color: #fff;
             padding: 4px 10px 0 10px;
         }
-        .fs-btn {
+        .header-bar {
             position: absolute;
             top: 4px;
+            left: 4px;
             right: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .header-bar > * {
+            pointer-events: auto;
+        }
+        .site-version {
+            background: rgba(255, 255, 255, 0.18);
+            color: rgba(255, 255, 255, 0.96);
+            border: 2px solid rgba(255, 255, 255, 0.55);
+            border-radius: 999px;
+            padding: 6px 13px;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+            font-size: 0.85rem;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.3px;
+            backdrop-filter: blur(4px);
+            white-space: nowrap;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        }
+        .fs-btn {
             background: rgba(255, 255, 255, 0.22);
             color: #fff;
             border: 2px solid rgba(255, 255, 255, 0.72);
@@ -107,12 +133,16 @@
             font-size: 0.85rem;
             cursor: pointer;
             backdrop-filter: blur(4px);
+            white-space: nowrap;
             transition: transform 0.1s, background-color 0.15s;
         }
         .fs-btn:hover { background: rgba(255, 255, 255, 0.34); }
         .fs-btn:active { transform: scale(0.94); }
-        @media (max-width: 640px) {
-            .fs-btn { position: static; margin-top: 8px; }
+        @media (max-width: 720px) {
+            .header-bar {
+                position: static;
+                margin-bottom: 6px;
+            }
         }
 
         .picker-header h1 {
@@ -472,6 +502,12 @@
                 margin-top: 2px;
             }
 
+            .site-version,
+            .fs-btn {
+                font-size: 0.78rem;
+                padding: 4px 10px;
+            }
+
             .sides-grid {
                 gap: 12px;
             }
@@ -573,9 +609,12 @@
 
     <div class="page-wrap">
         <header class="picker-header">
+            <div class="header-bar">
+                <span class="site-version" id="site-version" title="Siteversie">v20261129.1</span>
+                <button class="fs-btn" id="fs-toggle-btn" onclick="toggleFullscreen()">⛶ Volledig scherm</button>
+            </div>
             <h1>🎮 Spelletjes Kiezen!</h1>
             <p>Tik op een spelletje om samen op telefoon &amp; TV te spelen</p>
-            <button class="fs-btn" id="fs-toggle-btn" onclick="toggleFullscreen()">⛶ Volledig scherm</button>
         </header>
 
         <main class="sides-grid">

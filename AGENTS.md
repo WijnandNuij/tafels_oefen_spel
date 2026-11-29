@@ -14,11 +14,20 @@ This document describes the purpose, architecture, and strict requirements for b
 - `index.html` — The **begin-screen / game-picker** with two solo sides plus a dedicated co-op multiplayer category:
   - **Left side (`age7`):** Games for the **7-year-old**.
   - **Right side (`age3`):** Games for the **3-year-old (girl)**.
-  - **Multiplayer section (`coop`):** 2-phone cooperative games where **7 jaar (Phone 1 + TV Host)** and **3 jaar (Phone 2 via QR/4-letter code)** work together as a team (using PeerJS WebRTC + inline QR code, plus a 1-phone fallback).
+  - **Multiplayer section (`coop`):** 2-phone cooperative games where **7 jaar (Phone 1 + TV Host)** and **3 jaar (Phone 2 via QR/4-letter code)** work together as a team (using multi-broker WebSocket MQTT + inline QR code, plus a 1-phone fallback).
+  - **Top-left version badge (`#site-version`):** Shows the live site version (`vYYYYMMDD.N`, opposite the top-right `⛶ Volledig scherm` button) so parents can verify on phone/TV which deployed version is loaded.
 - `manifest.json` — Lightweight PWA manifest (`display: "fullscreen"` / `"standalone"`) so adding the site to an Android phone's Home Screen launches the picker and every game with **zero browser URL bar** when casting to a TV.
 - `<game-slug>.html` — Individual standalone single-HTML games in lowercase Dutch kebab-case (e.g. `boerderij-reken-avontuur.html`).
 - `AGENTS.md` — These requirements and conventions.
 - `README.md` — Human-readable overview of the collection.
+
+### Site Version Number (`index.html`) — Mandatory Bump on Every Push
+
+- `index.html` displays the current site version in `<span class="site-version" id="site-version">vYYYYMMDD.N</span>` on the far left of `.picker-header` (mirroring `⛶ Volledig scherm` on the far right).
+- **Format:** `vYYYYMMDD.N` — today's local date (`YYYYMMDD`) followed by a dot and an incrementing 1-based counter (`1`, `2`, `3`, …).
+- **Rule:** Before **every commit/push** to the repository (whether adding a game, fixing a bug, or tweaking UI/docs), bump `#site-version` in `index.html`:
+  - If the date prefix matches today (`YYYYMMDD`), increment `N` by 1 (e.g., `v20261129.1` → `v20261129.2`).
+  - If today is a new date, update the date and reset the counter to `.1` (e.g., `v20261130.1`).
 
 ## 3. Mandatory Requirements for Every Game
 
@@ -98,6 +107,7 @@ This document describes the purpose, architecture, and strict requirements for b
      - TV / desktop 16:9 (`1280×720`)
    - Verify interactive gameplay, responsive scrolling/backgrounds, back-navigation to `index.html`, and **zero** console/network errors.
 6. **Update `README.md`** to list the new game if helpful.
+7. **Bump `#site-version` in `index.html`** (`vYYYYMMDD.N`) before committing and pushing.
 
 ## 6. Current Games Inventory
 
