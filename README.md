@@ -20,6 +20,8 @@ Open [`index.html`](index.html) om naar het keuzescherm met twee kanten te gaan:
   Arcade schietspel met de 36 themawoorden: tik op de juiste zwevende ballon om hem kapot te schieten, bouw combo's op en speel betere kanonnen vrij (*Houten Kanon* → *Sterren-Kanon* → *Regenboog-Laser*).
 - **[Woord-Detective: Kraak de Kluis!](woord-detective.html)** 🕵️🔐  
   Kraak de 3 kluizen van Karel de Knoeier met de spoor-scanner én de laser-koppelkluis (3 woorden tegelijk koppelen aan hun exacte omschrijving).
+- **[Leren Dammen!](leren-dammen.html)** 👑♟️  
+  Nederlands dammen op het 10×10 bord met echte **lange dam**, verplicht slaan en meerslag gaat voor. Speel tegen 10 vrolijke dier-tegenstanders (*Slaperige Schildpad* t/m *Dam-Grootmeester*) of gezellig samen met 2 spelers op 1 scherm.
 
 ### 🦄 3 jaar (rechts)
 - **[Kleuren Mandjes](kleuren-mandjes.html)** 🧺🌈  

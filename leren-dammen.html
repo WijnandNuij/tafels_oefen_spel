@@ -1,0 +1,2680 @@
+<!DOCTYPE html>
+<html lang="nl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Leren Dammen!</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#10372d">
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%238c5228'/><circle cx='50' cy='52' r='34' fill='%23fff6df' stroke='%23d4a84b' stroke-width='7'/><text x='50' y='66' text-anchor='middle' font-size='44'>👑</text></svg>">
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;800;900&display=swap"
+        rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            background: #0d2b24;
+            font-family: 'Nunito', 'Trebuchet MS', system-ui, -apple-system, sans-serif;
+            color: #fff;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 16:9 TV & Chromecast speelveld (vult op telefoon volledig rand-tot-rand) */
+        #game-stage {
+            position: relative;
+            width: 100vw;
+            height: 56.25vw;
+            max-height: 100vh;
+            max-height: 100dvh;
+            max-width: 177.78vh;
+            max-width: 177.78dvh;
+            background: radial-gradient(circle at 35% 25%, #1e5f4d 0%, #113b31 58%, #0a241e 100%);
+            box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+            overflow: hidden;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            gap: clamp(10px, 2vw, 28px);
+            padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+        }
+
+        :fullscreen #game-stage {
+            border-radius: 0;
+            box-shadow: none;
+        }
+
+        /* Op kleine telefoons (landschap & portret) rand-tot-rand zonder zwarte balken */
+        @media (max-height: 540px) and (orientation: landscape) {
+            #game-stage {
+                width: 100vw;
+                height: 100dvh;
+                max-width: 100vw;
+                max-height: 100dvh;
+                border-radius: 0;
+                gap: 10px;
+                padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+            }
+        }
+
+        @media (orientation: portrait) {
+            #game-stage {
+                width: 100vw;
+                height: 100dvh;
+                max-width: 100vw;
+                max-height: 100dvh;
+                border-radius: 0;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 8px;
+                padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+            }
+        }
+
+        /* ====== BORD-CONTAINER ====== */
+        #board-area {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            position: relative;
+        }
+
+        #board-frame {
+            padding: clamp(6px, 1.1vmin, 12px);
+            background: linear-gradient(145deg, #6e3d1e 0%, #4b2610 100%);
+            border-radius: clamp(10px, 1.8vmin, 18px);
+            box-shadow:
+                0 12px 30px rgba(0, 0, 0, 0.55),
+                inset 0 2px 3px rgba(255, 224, 178, 0.25),
+                0 0 0 3px #8f542c;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #board {
+            --board-px: 480px;
+            width: var(--board-px);
+            height: var(--board-px);
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            grid-template-rows: repeat(10, 1fr);
+            border: 3px solid #3a1d0b;
+            border-radius: 4px;
+            overflow: hidden;
+            background-color: #f3dfb8;
+            touch-action: none;
+            position: relative;
+        }
+
+        .cell {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        .light-cell {
+            background-color: #f4e2bc;
+        }
+
+        .dark-cell {
+            background-color: #a86b3c;
+        }
+
+        /* Laatste zet markering */
+        .cell.last-move-from {
+            box-shadow: inset 0 0 0 3px rgba(84, 160, 255, 0.85);
+            background-color: #9b734e;
+        }
+
+        .cell.last-move-to {
+            box-shadow: inset 0 0 0 3px rgba(84, 160, 255, 0.95);
+            background-color: #8f7b55;
+        }
+
+        /* Geldige doelvakjes (groene tik-stip) */
+        .cell.valid-dest {
+            cursor: pointer;
+            background-color: #5ea964;
+            box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.65);
+        }
+
+        .cell.valid-dest::before {
+            content: "";
+            width: 44%;
+            height: 44%;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.92);
+            box-shadow: 0 0 10px rgba(46, 204, 113, 0.95), 0 2px 5px rgba(0, 0, 0, 0.35);
+            animation: destPulse 1.1s ease-in-out infinite;
+            pointer-events: none;
+        }
+
+        .cell.valid-dest.is-capture-dest {
+            background-color: #3db86c;
+        }
+
+        .cell.valid-dest.is-capture-dest::before {
+            width: 54%;
+            height: 54%;
+            background: #ffe066;
+            border: 3px solid #fff;
+            box-shadow: 0 0 14px rgba(255, 224, 102, 0.95);
+        }
+
+        /* Zachte tip-puls (alleen op verplaatsbare stenen als er nog niets geselecteerd is) */
+        .cell.hint-source {
+            background-color: #6b8eb5;
+            box-shadow: inset 0 0 0 3px #74b9ff;
+            animation: hintGlow 1.2s ease-in-out infinite;
+        }
+
+        /* ====== DAMSCHIJVEN ====== */
+        .piece {
+            width: 82%;
+            height: 82%;
+            border-radius: 50%;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            z-index: 2;
+        }
+
+        .piece.white {
+            background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f7ebd2 55%, #d9c398 100%);
+            border: 2px solid #b89c6b;
+            box-shadow:
+                0 4px 6px rgba(0, 0, 0, 0.42),
+                inset 0 2px 3px rgba(255, 255, 255, 0.9),
+                inset 0 -3px 5px rgba(150, 120, 75, 0.45);
+        }
+
+        .piece.white::before {
+            content: "";
+            position: absolute;
+            width: 68%;
+            height: 68%;
+            border-radius: 50%;
+            border: 2px solid rgba(184, 156, 107, 0.55);
+            pointer-events: none;
+        }
+
+        .piece.black {
+            background: radial-gradient(circle at 32% 28%, #5b636e 0%, #272c34 55%, #12151a 100%);
+            border: 2px solid #636e7b;
+            box-shadow:
+                0 4px 6px rgba(0, 0, 0, 0.55),
+                inset 0 2px 3px rgba(255, 255, 255, 0.24),
+                inset 0 -3px 5px rgba(0, 0, 0, 0.75);
+        }
+
+        .piece.black::before {
+            content: "";
+            position: absolute;
+            width: 68%;
+            height: 68%;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.16);
+            pointer-events: none;
+        }
+
+        /* Lange Dam (Kroon) */
+        .piece.king {
+            border-color: #f9ca24;
+            box-shadow:
+                0 4px 8px rgba(0, 0, 0, 0.5),
+                0 0 0 2px rgba(249, 202, 36, 0.85),
+                inset 0 2px 4px rgba(255, 255, 255, 0.45);
+        }
+
+        .piece.king .crown {
+            font-size: clamp(13px, 2.7vmin, 26px);
+            line-height: 1;
+            filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+            z-index: 3;
+            pointer-events: none;
+        }
+
+        .piece.selected {
+            transform: scale(1.13) translateY(-2px);
+            box-shadow:
+                0 0 0 4px #ffd32a,
+                0 0 18px 4px rgba(255, 211, 42, 0.85),
+                0 8px 14px rgba(0, 0, 0, 0.5) !important;
+            z-index: 12;
+        }
+
+        .piece.forced-capture {
+            animation: capturePulse 1.1s ease-in-out infinite;
+            z-index: 8;
+        }
+
+        .piece.captured-pending {
+            opacity: 0.35;
+            transform: scale(0.75);
+            filter: grayscale(0.7);
+            pointer-events: none;
+        }
+
+        .piece.captured-pending::after {
+            content: "✕";
+            position: absolute;
+            font-weight: 900;
+            color: #ff4757;
+            font-size: clamp(14px, 2.6vmin, 24px);
+            text-shadow: 0 1px 3px #000;
+        }
+
+        .piece.shake {
+            animation: gentleShake 0.35s ease;
+        }
+
+        @keyframes destPulse {
+            0%, 100% { transform: scale(0.92); opacity: 0.92; }
+            50% { transform: scale(1.12); opacity: 1; }
+        }
+
+        @keyframes capturePulse {
+            0%, 100% {
+                box-shadow: 0 0 0 3px #ff6b6b, 0 0 12px 3px rgba(255, 107, 107, 0.85), 0 4px 6px rgba(0, 0, 0, 0.45);
+            }
+            50% {
+                box-shadow: 0 0 0 5px #ff9f43, 0 0 20px 6px rgba(255, 159, 67, 0.95), 0 4px 6px rgba(0, 0, 0, 0.45);
+            }
+        }
+
+        @keyframes hintGlow {
+            0%, 100% { box-shadow: inset 0 0 0 3px rgba(116, 185, 255, 0.95); }
+            50% { box-shadow: inset 0 0 0 6px rgba(116, 185, 255, 1); }
+        }
+
+        @keyframes gentleShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        /* ====== ZIJPANEEL / HUD ====== */
+        #hud-panel {
+            flex: 1 1 260px;
+            max-width: 380px;
+            min-width: 220px;
+            height: 100%;
+            max-height: 660px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: clamp(8px, 1.4vh, 14px);
+            padding: clamp(6px, 1vh, 12px) 0;
+        }
+
+        .hud-card {
+            background: rgba(10, 29, 24, 0.78);
+            border: 3px solid rgba(255, 255, 255, 0.18);
+            border-radius: 20px;
+            padding: clamp(8px, 1.4vh, 14px) clamp(10px, 1.5vw, 16px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .opponent-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-color: #f9ca24;
+        }
+
+        .opponent-avatar {
+            width: clamp(40px, 6.2vh, 56px);
+            height: clamp(40px, 6.2vh, 56px);
+            border-radius: 16px;
+            background: linear-gradient(135deg, #f9ca24, #f0932b);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(1.5rem, 3.4vh, 2.2rem);
+            flex-shrink: 0;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+        }
+
+        .opponent-meta {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .opponent-kicker {
+            font-size: clamp(0.7rem, 1.3vh, 0.85rem);
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #f9ca24;
+        }
+
+        .opponent-name {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.05rem, 2.2vh, 1.45rem);
+            line-height: 1.15;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Status / Beurt-kaart (vanaf de bank op TV supergoed leesbaar!) */
+        #status-card {
+            border-color: #2ecc71;
+            background: linear-gradient(160deg, rgba(22, 74, 58, 0.92), rgba(11, 38, 31, 0.95));
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: border-color 0.2s, background 0.2s;
+        }
+
+        #status-card.state-capture {
+            border-color: #ff9f43;
+            background: linear-gradient(160deg, rgba(122, 58, 12, 0.92), rgba(74, 30, 8, 0.95));
+        }
+
+        #status-card.state-ai {
+            border-color: #74b9ff;
+            background: linear-gradient(160deg, rgba(24, 62, 102, 0.92), rgba(14, 34, 60, 0.95));
+        }
+
+        #status-card.state-black-turn {
+            border-color: #a29bfe;
+            background: linear-gradient(160deg, rgba(48, 43, 86, 0.94), rgba(24, 22, 48, 0.96));
+        }
+
+        #status-title {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.05rem, 2.5vh, 1.55rem);
+            line-height: 1.15;
+            margin: 0;
+        }
+
+        #status-sub {
+            font-size: clamp(0.8rem, 1.6vh, 1.02rem);
+            font-weight: 800;
+            color: rgba(255, 255, 255, 0.9);
+            margin: 0;
+            line-height: 1.25;
+        }
+
+        /* Stenen-teller */
+        .score-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .score-pill {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: clamp(6px, 1.1vh, 10px) 8px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.16);
+            font-weight: 900;
+            font-size: clamp(0.88rem, 1.8vh, 1.15rem);
+        }
+
+        .score-pill.active-turn {
+            border-color: #ffd32a;
+            background: rgba(255, 211, 42, 0.18);
+            box-shadow: 0 0 12px rgba(255, 211, 42, 0.35);
+        }
+
+        .mini-disc {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+
+        .mini-disc.white {
+            background: radial-gradient(circle at 30% 30%, #fff, #d8c298);
+            border: 2px solid #b59763;
+        }
+
+        .mini-disc.black {
+            background: radial-gradient(circle at 30% 30%, #636e7b, #15181d);
+            border: 2px solid #8a95a5;
+        }
+
+        .score-nums {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.1;
+            text-align: left;
+        }
+
+        .score-label {
+            font-size: clamp(0.66rem, 1.15vh, 0.78rem);
+            color: rgba(255, 255, 255, 0.75);
+            text-transform: uppercase;
+        }
+
+        .score-val {
+            font-size: clamp(0.95rem, 2vh, 1.25rem);
+            color: #fff;
+        }
+
+        /* Actieknoppen */
+        .action-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .hud-btn {
+            min-height: clamp(44px, 7.2vh, 62px);
+            border: none;
+            border-radius: 16px;
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(0.85rem, 1.75vh, 1.12rem);
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 6px 10px;
+            transition: transform 0.1s, filter 0.15s;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.32);
+            touch-action: none;
+        }
+
+        .hud-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.32);
+        }
+
+        .btn-hint {
+            background: linear-gradient(180deg, #3498db, #2176b5);
+            border: 2px solid #74b9ff;
+        }
+
+        .btn-sound {
+            background: linear-gradient(180deg, #6c5ce7, #4c3ec4);
+            border: 2px solid #a29bfe;
+        }
+
+        .btn-restart {
+            background: linear-gradient(180deg, #f39c12, #d37c07);
+            border: 2px solid #ffd32a;
+        }
+
+        .btn-menu {
+            background: linear-gradient(180deg, #2ecc71, #209e54);
+            border: 2px solid #7bed9f;
+        }
+
+        /* Portrait aanpassingen voor HUD */
+        @media (orientation: portrait) {
+            #hud-panel {
+                flex: 0 0 auto;
+                width: 100%;
+                max-width: 560px;
+                min-width: 0;
+                height: auto;
+                max-height: none;
+                padding: 0;
+                gap: 8px;
+            }
+
+            .hud-top-row {
+                display: grid;
+                grid-template-columns: 1fr auto;
+                gap: 8px;
+                align-items: stretch;
+            }
+
+            .opponent-bar {
+                padding: 8px 10px;
+                border-radius: 16px;
+            }
+
+            .opponent-avatar {
+                width: 40px;
+                height: 40px;
+                font-size: 1.5rem;
+            }
+
+            #status-card {
+                padding: 8px 12px;
+                border-radius: 16px;
+            }
+
+            .score-grid {
+                gap: 6px;
+            }
+
+            .score-pill {
+                padding: 6px 8px;
+            }
+
+            .action-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 6px;
+            }
+
+            .hud-btn {
+                min-height: 48px;
+                font-size: 0.76rem;
+                padding: 4px 4px;
+                border-radius: 14px;
+                gap: 4px;
+                white-space: nowrap;
+            }
+        }
+
+        /* Compacte landschap telefoon (bijv. 844x390) */
+        @media (max-height: 440px) and (orientation: landscape) {
+            #hud-panel {
+                min-width: 210px;
+                max-width: 310px;
+                gap: 6px;
+                padding: 2px 0;
+            }
+
+            .hud-card {
+                padding: 6px 10px;
+                border-radius: 14px;
+                border-width: 2px;
+            }
+
+            .opponent-avatar {
+                width: 36px;
+                height: 36px;
+                font-size: 1.35rem;
+                border-radius: 11px;
+            }
+
+            .opponent-name {
+                font-size: 0.98rem;
+            }
+
+            #status-title {
+                font-size: 1rem;
+            }
+
+            #status-sub {
+                font-size: 0.78rem;
+            }
+
+            .score-pill {
+                padding: 5px 6px;
+                border-radius: 10px;
+            }
+
+            .hud-btn {
+                min-height: 40px;
+                font-size: 0.82rem;
+                border-radius: 12px;
+            }
+        }
+
+        /* ====== OVERLAYS (Menu, Pauze, Einde, Ouders) ====== */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(6, 20, 16, 0.82);
+            backdrop-filter: blur(6px);
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+        }
+
+        .overlay.hidden {
+            display: none !important;
+        }
+
+        .modal-card {
+            margin: auto;
+            width: 100%;
+            max-width: 720px;
+            background: linear-gradient(180deg, #fffdf7 0%, #f5efe0 100%);
+            color: #2d3436;
+            border-radius: 28px;
+            border: 6px solid #f9ca24;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+            padding: clamp(16px, 3vw, 28px);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .modal-card.compact {
+            max-width: 480px;
+            text-align: center;
+        }
+
+        .modal-header {
+            text-align: center;
+        }
+
+        .modal-title {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.6rem, 4vw, 2.5rem);
+            color: #165c47;
+            margin: 0;
+            line-height: 1.1;
+        }
+
+        .modal-subtitle {
+            margin: 6px 0 0 0;
+            font-size: clamp(0.92rem, 1.9vw, 1.1rem);
+            font-weight: 800;
+            color: #636e72;
+        }
+
+        /* Spelstand kiezer (Computer vs 2 Spelers) */
+        .mode-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .mode-tab {
+            min-height: 64px;
+            border-radius: 18px;
+            border: 3px solid #dcd3bf;
+            background: #fff;
+            color: #2d3436;
+            padding: 10px 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-align: left;
+            transition: transform 0.1s, border-color 0.15s, background 0.15s;
+        }
+
+        .mode-tab:active {
+            transform: scale(0.97);
+        }
+
+        .mode-tab.active {
+            border-color: #16a085;
+            background: #e8fbf5;
+            box-shadow: 0 4px 0 #0e7a65;
+        }
+
+        .mode-tab-icon {
+            font-size: 1.8rem;
+            flex-shrink: 0;
+        }
+
+        .mode-tab-title {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(0.98rem, 2.2vw, 1.2rem);
+            color: #165c47;
+            display: block;
+        }
+
+        .mode-tab-desc {
+            font-size: clamp(0.75rem, 1.6vw, 0.86rem);
+            font-weight: 800;
+            color: #636e72;
+            display: block;
+        }
+
+        /* 10 Niveaus grid */
+        #level-picker-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .section-label {
+            font-weight: 900;
+            font-size: 0.92rem;
+            color: #535c68;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .levels-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+
+        @media (max-width: 520px) {
+            .levels-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .level-btn {
+            min-height: 64px;
+            border-radius: 16px;
+            border: 3px solid #dfd6c1;
+            background: #fff;
+            padding: 6px 6px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            font-family: 'Nunito', sans-serif;
+            color: #2d3436;
+            transition: transform 0.1s, border-color 0.15s;
+            position: relative;
+        }
+
+        .level-btn:active:not(:disabled) {
+            transform: scale(0.95);
+        }
+
+        .level-btn.selected {
+            border-color: #f39c12;
+            background: #fff6dc;
+            box-shadow: 0 4px 0 #d37c07;
+        }
+
+        .level-btn.beaten::after {
+            content: "⭐";
+            position: absolute;
+            top: 3px;
+            right: 5px;
+            font-size: 0.82rem;
+        }
+
+        .level-btn:disabled {
+            background: #ece8de;
+            border-color: #d8d3c8;
+            color: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        .level-emoji {
+            font-size: 1.45rem;
+            line-height: 1;
+        }
+
+        .level-num {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 0.86rem;
+        }
+
+        .level-name {
+            font-size: 0.68rem;
+            font-weight: 800;
+            color: #636e72;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+
+        #pvp-info-box {
+            background: #eef8ff;
+            border: 3px solid #74b9ff;
+            border-radius: 18px;
+            padding: 14px 16px;
+            text-align: center;
+            font-weight: 800;
+            color: #1e4d7b;
+            font-size: clamp(0.92rem, 1.8vw, 1.08rem);
+            line-height: 1.4;
+        }
+
+        /* Korte spelregels strip */
+        .rules-strip {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            background: #f2ead8;
+            border-radius: 14px;
+            padding: 8px 12px;
+            font-size: 0.84rem;
+            font-weight: 800;
+            color: #4b382a;
+        }
+
+        .rule-chip {
+            background: #fff;
+            border: 2px solid #e2d6bc;
+            border-radius: 999px;
+            padding: 4px 10px;
+        }
+
+        /* Grote primaire & secundaire knoppen */
+        .big-cta {
+            min-height: 64px;
+            width: 100%;
+            border: none;
+            border-radius: 20px;
+            background: linear-gradient(180deg, #2ecc71 0%, #209e54 100%);
+            color: #fff;
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.3rem, 3vw, 1.75rem);
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #146c38;
+            transition: transform 0.1s;
+        }
+
+        .big-cta:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #146c38;
+        }
+
+        .big-cta.blue {
+            background: linear-gradient(180deg, #3498db 0%, #2176b5 100%);
+            box-shadow: 0 6px 0 #144e7a;
+        }
+
+        .big-cta.orange {
+            background: linear-gradient(180deg, #ff9f43 0%, #e1701a 100%);
+            box-shadow: 0 6px 0 #a14d0c;
+        }
+
+        .modal-footer-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-top: 4px;
+        }
+
+        .nav-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 46px;
+            padding: 8px 15px;
+            border-radius: 999px;
+            text-decoration: none;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+            font-size: 0.92rem;
+            cursor: pointer;
+            border: 2px solid #cbd5e1;
+            background: #fff;
+            color: #2d3436;
+            transition: transform 0.1s, background 0.15s;
+        }
+
+        .nav-pill:active {
+            transform: scale(0.95);
+        }
+
+        .nav-pill.home {
+            border-color: #2ecc71;
+            background: #eafaf1;
+            color: #0b6e4f;
+        }
+
+        .nav-pill.danger {
+            border-color: #ff6b6b;
+            background: #fff0f0;
+            color: #c0392b;
+        }
+
+        .stack-btns {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Ouder-instellingen rij */
+        .setting-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #fff;
+            border: 2px solid #e4dcc8;
+            border-radius: 16px;
+            padding: 12px 14px;
+            text-align: left;
+            font-weight: 800;
+        }
+
+        .toggle-pill {
+            min-width: 82px;
+            min-height: 44px;
+            border-radius: 999px;
+            border: none;
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 0.95rem;
+            color: #fff;
+            cursor: pointer;
+            background: #2ecc71;
+            box-shadow: 0 3px 0 #1d8a4b;
+        }
+
+        .toggle-pill.off {
+            background: #95a5a6;
+            box-shadow: 0 3px 0 #6c7a7b;
+        }
+
+        .end-emoji {
+            font-size: clamp(3rem, 8vw, 4.5rem);
+            line-height: 1;
+        }
+
+        .end-tip {
+            background: #fff6dc;
+            border: 2px solid #f9ca24;
+            border-radius: 16px;
+            padding: 10px 14px;
+            font-weight: 800;
+            color: #7d5200;
+            font-size: 0.96rem;
+        }
+
+        #fireworks {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 150;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="game-stage">
+        <div id="board-area">
+            <div id="board-frame">
+                <div id="board" role="grid" aria-label="Dambord 10 bij 10"></div>
+            </div>
+        </div>
+
+        <aside id="hud-panel">
+            <div class="hud-card opponent-bar">
+                <div class="opponent-avatar" id="hud-avatar" aria-hidden="true">🐢</div>
+                <div class="opponent-meta">
+                    <div class="opponent-kicker" id="hud-kicker">Niveau 1 van 10</div>
+                    <div class="opponent-name" id="hud-opponent">Slaperige Schildpad</div>
+                </div>
+            </div>
+
+            <div class="hud-card" id="status-card">
+                <h2 id="status-title">⚪ Jij bent aan zet!</h2>
+                <p id="status-sub">Tik op een witte steen om te spelen.</p>
+            </div>
+
+            <div class="hud-card">
+                <div class="score-grid">
+                    <div class="score-pill active-turn" id="pill-white">
+                        <span class="mini-disc white" aria-hidden="true"></span>
+                        <div class="score-nums">
+                            <span class="score-label" id="label-white">Jij (Wit)</span>
+                            <span class="score-val" id="score-white">20</span>
+                        </div>
+                    </div>
+                    <div class="score-pill" id="pill-black">
+                        <span class="mini-disc black" aria-hidden="true"></span>
+                        <div class="score-nums">
+                            <span class="score-label" id="label-black">Computer</span>
+                            <span class="score-val" id="score-black">20</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="action-grid">
+                <button class="hud-btn btn-hint" id="btn-hint" type="button">💡 Tip</button>
+                <button class="hud-btn btn-sound" id="btn-sound" type="button">🔊 Aan</button>
+                <button class="hud-btn btn-restart" id="btn-restart" type="button">🔄 Opnieuw</button>
+                <button class="hud-btn btn-menu" id="btn-menu" type="button">⚙️ Menu</button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- STARTSCHERM -->
+    <div id="menu-overlay" class="overlay">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h1 class="modal-title">👑 Leren Dammen!</h1>
+                <p class="modal-subtitle">Nederlandse damregels op het 10×10 bord — met echte lange dam!</p>
+            </div>
+
+            <div class="mode-tabs">
+                <button type="button" class="mode-tab active" id="tab-ai">
+                    <span class="mode-tab-icon" aria-hidden="true">🤖</span>
+                    <span>
+                        <span class="mode-tab-title">Tegen Computer</span>
+                        <span class="mode-tab-desc">10 leuke niveaus</span>
+                    </span>
+                </button>
+                <button type="button" class="mode-tab" id="tab-pvp">
+                    <span class="mode-tab-icon" aria-hidden="true">👥</span>
+                    <span>
+                        <span class="mode-tab-title">2 Spelers</span>
+                        <span class="mode-tab-desc">Samen op 1 scherm</span>
+                    </span>
+                </button>
+            </div>
+
+            <div id="level-picker-section">
+                <div class="section-label">Kies je tegenstander:</div>
+                <div class="levels-grid" id="levels-grid"></div>
+            </div>
+
+            <div id="pvp-info-box" style="display: none;">
+                ⚪ <strong>Wit begint!</strong> Daarna is ⚫ <strong>Zwart</strong> aan de beurt.<br>
+                Gezellig samen dammen op één telefoon of op de TV!
+            </div>
+
+            <div class="rules-strip">
+                <span class="rule-chip">↗️ Schuin vooruit</span>
+                <span class="rule-chip">⚔️ Slaan verplicht (ook achteruit!)</span>
+                <span class="rule-chip">🔥 Meerslag gaat voor</span>
+                <span class="rule-chip">👑 Lange dam over het hele bord</span>
+            </div>
+
+            <button type="button" class="big-cta" id="btn-start-play">▶ SPEEL!</button>
+
+            <div class="modal-footer-row">
+                <a class="nav-pill home" href="index.html">← 🏠 Alle spellen</a>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="nav-pill" id="btn-fs-menu">⛶ Volledig scherm</button>
+                    <button type="button" class="nav-pill" id="btn-parent-open">⚙️ Ouders</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAUZE / MENU OVERLAY -->
+    <div id="pause-overlay" class="overlay hidden">
+        <div class="modal-card compact">
+            <div class="modal-header">
+                <h2 class="modal-title">⏸️ Even pauze</h2>
+                <p class="modal-subtitle" id="pause-subtitle">Je bent lekker bezig!</p>
+            </div>
+            <div class="stack-btns">
+                <button type="button" class="big-cta" id="btn-resume">▶ Verder spelen</button>
+                <button type="button" class="big-cta orange" id="btn-pause-restart">🔄 Potje opnieuw starten</button>
+                <button type="button" class="big-cta blue" id="btn-back-to-menu">📋 Ander niveau / 2 spelers</button>
+            </div>
+            <div class="modal-footer-row" style="justify-content: center;">
+                <a class="nav-pill home" href="index.html">← 🏠 Alle spellen</a>
+                <button type="button" class="nav-pill" id="btn-fs-pause">⛶ Volledig scherm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- EINDSCHERM (Winst / Probeer opnieuw / Remise) -->
+    <div id="end-overlay" class="overlay hidden">
+        <div class="modal-card compact">
+            <div class="end-emoji" id="end-emoji" aria-hidden="true">🏆</div>
+            <div class="modal-header">
+                <h2 class="modal-title" id="end-title">GEWONNEN!</h2>
+                <p class="modal-subtitle" id="end-subtitle">Geweldig gespeeld!</p>
+            </div>
+            <div class="end-tip" id="end-tip">Je hebt een nieuw niveau vrijgespeeld!</div>
+            <div class="stack-btns">
+                <button type="button" class="big-cta" id="btn-end-primary">▶ Volgend niveau!</button>
+                <button type="button" class="big-cta blue" id="btn-end-secondary">🔄 Nog een keer</button>
+            </div>
+            <div class="modal-footer-row" style="justify-content: center;">
+                <button type="button" class="nav-pill" id="btn-end-menu">📋 Kies niveau</button>
+                <a class="nav-pill home" href="index.html">← 🏠 Alle spellen</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- OUDER-INSTELLINGEN -->
+    <div id="parent-overlay" class="overlay hidden">
+        <div class="modal-card compact">
+            <div class="modal-header">
+                <h2 class="modal-title">⚙️ Ouder-instellingen</h2>
+                <p class="modal-subtitle">Beheer niveaus en tips voor het dammen.</p>
+            </div>
+
+            <div class="setting-row">
+                <span>💡 Automatische tip na 5 sec</span>
+                <button type="button" class="toggle-pill" id="btn-toggle-autohint">AAN</button>
+            </div>
+
+            <div class="stack-btns">
+                <button type="button" class="nav-pill" id="btn-unlock-all" style="min-height: 52px;">🔓 Alle 10 niveaus vrijspelen</button>
+                <button type="button" class="nav-pill danger" id="btn-reset-progress" style="min-height: 52px;">🗑️ Voortgang resetten naar Niveau 1</button>
+            </div>
+
+            <div class="modal-footer-row" style="justify-content: center;">
+                <button type="button" class="big-cta blue" id="btn-parent-close" style="min-height: 54px; font-size: 1.15rem;">✓ Klaar</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="fireworks"></canvas>
+
+    <script>
+        'use strict';
+
+        // ============================================================
+        // 1. CONSTANTEN, NIVEAUS & VEILIGE OPSLAG
+        // ============================================================
+        const BOARD_SIZE = 10;
+        const EMPTY = 0;
+        const WHITE = 1;
+        const WHITE_KING = 2;
+        const BLACK = -1;
+        const BLACK_KING = -2;
+
+        const ALL_DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+        const LEVELS = [
+            { level: 1, name: 'Slaperige Schildpad', short: 'Schildpad', emoji: '🐢', depth: 1, randomChance: 0.72, jitter: 8, positional: false },
+            { level: 2, name: 'Nieuwsgierige Kikker', short: 'Kikker', emoji: '🐸', depth: 1, randomChance: 0.42, jitter: 5, positional: false },
+            { level: 3, name: 'Vrolijke Eekhoorn', short: 'Eekhoorn', emoji: '🐿️', depth: 1, randomChance: 0.15, jitter: 3, positional: true },
+            { level: 4, name: 'Slimme Vos', short: 'Vos', emoji: '🦊', depth: 2, randomChance: 0.08, jitter: 3, positional: true },
+            { level: 5, name: 'Snelle Haas', short: 'Haas', emoji: '🐇', depth: 2, randomChance: 0.0, jitter: 1.5, positional: true },
+            { level: 6, name: 'Wijze Uil', short: 'Uil', emoji: '🦉', depth: 3, randomChance: 0.0, jitter: 2, positional: true },
+            { level: 7, name: 'Sterke Beer', short: 'Beer', emoji: '🐻', depth: 3, randomChance: 0.0, jitter: 0.8, positional: true },
+            { level: 8, name: 'Sluwe Wolf', short: 'Wolf', emoji: '🐺', depth: 4, randomChance: 0.0, jitter: 0.8, positional: true },
+            { level: 9, name: 'Gouden Leeuw', short: 'Leeuw', emoji: '🦁', depth: 4, randomChance: 0.0, jitter: 0.25, positional: true },
+            { level: 10, name: 'Dam-Grootmeester', short: 'Grootmeester', emoji: '👑', depth: 5, randomChance: 0.0, jitter: 0.05, positional: true }
+        ];
+
+        const ENCOURAGING_TIPS = [
+            'Tip: Probeer een steen naar de overkant te brengen voor een supersterke lange dam!',
+            'Tip: Let goed op of je tegenstander straks kan slaan voordat je een steen verzet.',
+            'Tip: De achterste rij beschermt jouw kant, zodat de tegenstander geen dam haalt!',
+            'Tip: Met een lange dam kun je over het hele bord schuin vooruit én achteruit slaan!',
+            'Tip: Soms kun je één steen offeren om er daarna twee terug te slaan!'
+        ];
+
+        function loadStorage(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw !== null ? JSON.parse(raw) : fallback;
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        function saveStorage(key, value) {
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+            } catch (e) { }
+        }
+
+        // Compatibel met eventuele oude 'dammenMaxLevel' sleutel
+        function getSavedMaxLevel() {
+            const v = loadStorage('dammenMaxLevel', 1);
+            const num = parseInt(v, 10);
+            return Number.isFinite(num) ? Math.max(1, Math.min(10, num)) : 1;
+        }
+
+        // ============================================================
+        // 2. WEB AUDIO API (ZACHTE, VROLIJKE GELUIDSEFFECTEN)
+        // ============================================================
+        const SoundFX = {
+            ctx: null,
+            enabled: loadStorage('dammenSoundEnabled', true),
+            ensureCtx() {
+                if (!this.enabled) return null;
+                try {
+                    if (!this.ctx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (AC) this.ctx = new AC();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => { });
+                    }
+                    return this.ctx;
+                } catch (e) {
+                    return null;
+                }
+            },
+            tone(freq, dur, type = 'sine', vol = 0.1, delay = 0, freqEnd = null) {
+                const ctx = this.ensureCtx();
+                if (!ctx) return;
+                const now = ctx.currentTime + delay;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (freqEnd !== null) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
+                }
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+            },
+            select() {
+                this.tone(440, 0.08, 'triangle', 0.08, 0, 560);
+            },
+            move() {
+                this.tone(240, 0.09, 'triangle', 0.11, 0, 175);
+            },
+            capture() {
+                this.tone(360, 0.11, 'sine', 0.12, 0, 620);
+                this.tone(540, 0.12, 'triangle', 0.09, 0.05, 780);
+            },
+            king() {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                    this.tone(f, 0.22, 'triangle', 0.11, i * 0.07);
+                });
+            },
+            nudge() {
+                this.tone(220, 0.12, 'sine', 0.08, 0, 180);
+            },
+            win() {
+                const notes = [523.25, 659.25, 783.99, 659.25, 1046.5];
+                const delays = [0, 0.1, 0.2, 0.32, 0.44];
+                notes.forEach((f, i) => {
+                    this.tone(f, i === 4 ? 0.45 : 0.15, 'triangle', 0.12, delays[i]);
+                });
+            },
+            lose() {
+                [392, 349.23, 329.63].forEach((f, i) => {
+                    this.tone(f, 0.22, 'sine', 0.08, i * 0.14);
+                });
+            }
+        };
+
+        // ============================================================
+        // 3. SPELSTATUS
+        // ============================================================
+        let gameMode = 'ai'; // 'ai' | 'pvp'
+        let maxUnlockedLevel = getSavedMaxLevel();
+        let currentLevel = Math.min(maxUnlockedLevel, 10);
+        let autoHintEnabled = loadStorage('dammenAutoHint', true);
+
+        let board = [];
+        let currentPlayer = WHITE;
+        let gameActive = false;
+        let isAIAnimating = false;
+
+        // Alle legale beurt-acties voor currentPlayer (reeds gefilterd op meerslag gaat voor!)
+        let legalActions = [];
+        let maxCaptureCount = 0;
+
+        // Stapsgewijze interactie (ook tijdens meerslag)
+        let selectedPiece = null; // { r, c }
+        let isMultiJumping = false;
+        let activeSequences = []; // Gefilterde capture-sequenties tijdens lopende meerslag
+        let pendingCaptured = []; // [{ r, c }] al geslagen stenen tijdens lopende meerslag
+        let multiJumpStartPiece = EMPTY;
+
+        // Visuele sporen & timers
+        let lastMoveFrom = null;
+        let lastMoveTo = null;
+        let showingHint = false;
+        let quietKingPlies = 0; // Remise-teller (50 halve zetten zonder slag of schijfzet)
+        let resetConfirmArmed = false;
+
+        let aiTimer = null;
+        let hintTimer = null;
+        let endTimer = null;
+
+        function clearAllTimers() {
+            if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+            if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+            if (endTimer) { clearTimeout(endTimer); endTimer = null; }
+        }
+
+        // ============================================================
+        // 4. NEDERLANDSE DAMREGELS ENGINE (10x10, LANGE DAM, MEERSLAG)
+        // ============================================================
+        function isOnBoard(r, c) {
+            return r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE;
+        }
+
+        function isKingPiece(val) {
+            return val === WHITE_KING || val === BLACK_KING;
+        }
+
+        function createInitialBoard() {
+            const b = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(EMPTY));
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    if ((r + c) % 2 === 1) {
+                        if (r < 4) b[r][c] = BLACK;
+                        else if (r > 5) b[r][c] = WHITE;
+                    }
+                }
+            }
+            return b;
+        }
+
+        function copyBoard(b) {
+            return b.map(row => row.slice());
+        }
+
+        /**
+         * Genereert alle volledige slagsequenties vanaf (r, c) voor stuk `pieceVal`.
+         * Nederlandse regels:
+         * - Schijf slaat 1 vak over in alle 4 diagonale richtingen (vooruit & achteruit).
+         * - Lange dam glijdt willekeurig veel lege vakken, slaat 1 vijandelijk stuk en kan op elk leeg vak daarna landen.
+         * - Geslagen stenen blijven liggen tijdens de slagbeurt (mogen niet 2x geslagen of gepasseerd worden).
+         * - Promotie gebeurt pas aan het EINDE van de volledige slagbeurt.
+         */
+        function generateCaptureSequencesForPiece(b, startR, startC, pieceVal, player) {
+            const results = [];
+            const king = isKingPiece(pieceVal);
+
+            // Maak tijdelijk startvak leeg zodat een dam/schijf later eventueel over zijn eigen startvak mag terugkruisen
+            const origVal = b[startR][startC];
+            b[startR][startC] = EMPTY;
+
+            function dfs(r, c, capturedMask, steps) {
+                let extended = false;
+
+                if (!king) {
+                    for (const [dr, dc] of ALL_DIRS) {
+                        const mr = r + dr;
+                        const mc = c + dc;
+                        const lr = r + dr * 2;
+                        const lc = c + dc * 2;
+                        if (!isOnBoard(lr, lc)) continue;
+                        const midVal = b[mr][mc];
+                        const key = mr * BOARD_SIZE + mc;
+                        if (midVal !== EMPTY && Math.sign(midVal) === -player && !capturedMask.has(key) && b[lr][lc] === EMPTY) {
+                            extended = true;
+                            capturedMask.add(key);
+                            steps.push({ to: { r: lr, c: lc }, jumped: { r: mr, c: mc } });
+                            dfs(lr, lc, capturedMask, steps);
+                            steps.pop();
+                            capturedMask.delete(key);
+                        }
+                    }
+                } else {
+                    // Lange dam: schuif langs elke diagonaal tot eerste stuk
+                    for (const [dr, dc] of ALL_DIRS) {
+                        let cr = r + dr;
+                        let cc = c + dc;
+                        while (isOnBoard(cr, cc) && b[cr][cc] === EMPTY) {
+                            cr += dr;
+                            cc += dc;
+                        }
+                        if (!isOnBoard(cr, cc)) continue;
+                        const hitVal = b[cr][cc];
+                        const key = cr * BOARD_SIZE + cc;
+                        // Moet een nog niet geslagen vijandelijk stuk zijn
+                        if (Math.sign(hitVal) !== -player || capturedMask.has(key)) continue;
+
+                        // Land op elk leeg vak voorbij het geslagen stuk
+                        let lr = cr + dr;
+                        let lc = cc + dc;
+                        while (isOnBoard(lr, lc) && b[lr][lc] === EMPTY) {
+                            extended = true;
+                            capturedMask.add(key);
+                            steps.push({ to: { r: lr, c: lc }, jumped: { r: cr, c: cc } });
+                            dfs(lr, lc, capturedMask, steps);
+                            steps.pop();
+                            capturedMask.delete(key);
+                            lr += dr;
+                            lc += dc;
+                        }
+                    }
+                }
+
+                if (!extended && steps.length > 0) {
+                    results.push({
+                        from: { r: startR, c: startC },
+                        piece: pieceVal,
+                        isCapture: true,
+                        totalCaptures: steps.length,
+                        steps: steps.map(s => ({ to: { ...s.to }, jumped: { ...s.jumped } }))
+                    });
+                }
+            }
+
+            dfs(startR, startC, new Set(), []);
+            b[startR][startC] = origVal;
+            return results;
+        }
+
+        function generateQuietMovesForPiece(b, r, c, pieceVal, player) {
+            const moves = [];
+            if (!isKingPiece(pieceVal)) {
+                const dirs = player === WHITE ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+                for (const [dr, dc] of dirs) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (isOnBoard(nr, nc) && b[nr][nc] === EMPTY) {
+                        moves.push({
+                            from: { r, c },
+                            piece: pieceVal,
+                            isCapture: false,
+                            totalCaptures: 0,
+                            steps: [{ to: { r: nr, c: nc }, jumped: null }]
+                        });
+                    }
+                }
+            } else {
+                // Lange dam: schuif willekeurig veel lege vakken langs alle 4 diagonalen
+                for (const [dr, dc] of ALL_DIRS) {
+                    let nr = r + dr;
+                    let nc = c + dc;
+                    while (isOnBoard(nr, nc) && b[nr][nc] === EMPTY) {
+                        moves.push({
+                            from: { r, c },
+                            piece: pieceVal,
+                            isCapture: false,
+                            totalCaptures: 0,
+                            steps: [{ to: { r: nr, c: nc }, jumped: null }]
+                        });
+                        nr += dr;
+                        nc += dc;
+                    }
+                }
+            }
+            return moves;
+        }
+
+        /**
+         * Geeft alle geldige volledige beurt-acties voor `player`, inclusief:
+         * - Verplicht slaan
+         * - Meerslag gaat voor (alleen sequenties met hoogste aantal geslagen stenen)
+         */
+        function generateLegalActions(b, player) {
+            const captures = [];
+            let bestCap = 0;
+
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const val = b[r][c];
+                    if (val !== EMPTY && Math.sign(val) === player) {
+                        const seqs = generateCaptureSequencesForPiece(b, r, c, val, player);
+                        for (const s of seqs) {
+                            if (s.totalCaptures > bestCap) {
+                                bestCap = s.totalCaptures;
+                                captures.length = 0;
+                                captures.push(s);
+                            } else if (s.totalCaptures === bestCap) {
+                                captures.push(s);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (bestCap > 0) {
+                return { actions: captures, maxCaptures: bestCap };
+            }
+
+            const quiet = [];
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const val = b[r][c];
+                    if (val !== EMPTY && Math.sign(val) === player) {
+                        quiet.push(...generateQuietMovesForPiece(b, r, c, val, player));
+                    }
+                }
+            }
+            return { actions: quiet, maxCaptures: 0 };
+        }
+
+        function applyActionToBoard(b, action) {
+            const lastStep = action.steps[action.steps.length - 1];
+            b[action.from.r][action.from.c] = EMPTY;
+            for (const step of action.steps) {
+                if (step.jumped) {
+                    b[step.jumped.r][step.jumped.c] = EMPTY;
+                }
+            }
+            let finalPiece = action.piece;
+            if (finalPiece === WHITE && lastStep.to.r === 0) finalPiece = WHITE_KING;
+            if (finalPiece === BLACK && lastStep.to.r === BOARD_SIZE - 1) finalPiece = BLACK_KING;
+            b[lastStep.to.r][lastStep.to.c] = finalPiece;
+            return finalPiece !== action.piece;
+        }
+
+        // ============================================================
+        // 5. AI TEGENSTANDER (10 NIVEAUS + TIJDSBEWAKING)
+        // ============================================================
+        function evaluateBoard(b, positional) {
+            let score = 0;
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const val = b[r][c];
+                    if (val === EMPTY) continue;
+                    const centerBonus = positional ? (4.5 - Math.abs(4.5 - c)) * 0.45 : 0;
+                    if (val === BLACK) {
+                        score += 100;
+                        if (positional) {
+                            score += r * 3.2 + centerBonus;
+                            if (r === 0) score += 6; // Achterste rij beschermen
+                        }
+                    } else if (val === BLACK_KING) {
+                        score += 340;
+                        if (positional) score += centerBonus * 2;
+                    } else if (val === WHITE) {
+                        score -= 100;
+                        if (positional) {
+                            score -= (BOARD_SIZE - 1 - r) * 3.2 + centerBonus;
+                            if (r === BOARD_SIZE - 1) score -= 6;
+                        }
+                    } else if (val === WHITE_KING) {
+                        score -= 340;
+                        if (positional) score -= centerBonus * 2;
+                    }
+                }
+            }
+            return score;
+        }
+
+        function scoreActionForOrdering(action, player) {
+            let s = action.totalCaptures * 100;
+            const endR = action.steps[action.steps.length - 1].to.r;
+            const endC = action.steps[action.steps.length - 1].to.c;
+            if (player === BLACK && action.piece === BLACK && endR === BOARD_SIZE - 1) s += 80;
+            if (player === WHITE && action.piece === WHITE && endR === 0) s += 80;
+            s += (4.5 - Math.abs(4.5 - endC)) * 2;
+            return s;
+        }
+
+        function chooseAIAction(b, levelNum) {
+            const cfg = LEVELS[levelNum - 1];
+            const { actions } = generateLegalActions(b, BLACK);
+            if (actions.length === 0) return null;
+            if (actions.length === 1) return actions[0];
+
+            if (cfg.randomChance > 0 && Math.random() < cfg.randomChance) {
+                return actions[Math.floor(Math.random() * actions.length)];
+            }
+
+            const deadline = performance.now() + 340;
+            let timedOut = false;
+
+            function minimax(state, depth, isMax, alpha, beta) {
+                if (performance.now() > deadline) {
+                    timedOut = true;
+                    return evaluateBoard(state, cfg.positional);
+                }
+                const player = isMax ? BLACK : WHITE;
+                const { actions: nextActions } = generateLegalActions(state, player);
+                if (nextActions.length === 0) {
+                    return isMax ? (-10000 - depth * 10) : (10000 + depth * 10);
+                }
+                if (depth === 0) {
+                    return evaluateBoard(state, cfg.positional);
+                }
+
+                nextActions.sort((a, z) => scoreActionForOrdering(z, player) - scoreActionForOrdering(a, player));
+
+                if (isMax) {
+                    let best = -Infinity;
+                    for (const act of nextActions) {
+                        const nb = copyBoard(state);
+                        applyActionToBoard(nb, act);
+                        const val = minimax(nb, depth - 1, false, alpha, beta);
+                        if (val > best) best = val;
+                        if (best > alpha) alpha = best;
+                        if (beta <= alpha || timedOut) break;
+                    }
+                    return best;
+                } else {
+                    let best = Infinity;
+                    for (const act of nextActions) {
+                        const nb = copyBoard(state);
+                        applyActionToBoard(nb, act);
+                        const val = minimax(nb, depth - 1, true, alpha, beta);
+                        if (val < best) best = val;
+                        if (best < beta) beta = best;
+                        if (beta <= alpha || timedOut) break;
+                    }
+                    return best;
+                }
+            }
+
+            actions.sort((a, z) => scoreActionForOrdering(z, BLACK) - scoreActionForOrdering(a, BLACK));
+
+            let bestAction = actions[0];
+            let bestScore = -Infinity;
+
+            for (const act of actions) {
+                const nb = copyBoard(b);
+                applyActionToBoard(nb, act);
+                let sc = minimax(nb, cfg.depth - 1, false, -Infinity, Infinity);
+                sc += (Math.random() - 0.5) * cfg.jitter * 2;
+                if (sc > bestScore) {
+                    bestScore = sc;
+                    bestAction = act;
+                }
+                if (timedOut) break;
+            }
+            return bestAction;
+        }
+
+        // ============================================================
+        // 6. SPELFLOW & STAPSGEWIJZE ZETTEN
+        // ============================================================
+        function startGame() {
+            clearAllTimers();
+            stopFireworks();
+
+            board = createInitialBoard();
+            currentPlayer = WHITE;
+            gameActive = true;
+            isAIAnimating = false;
+            selectedPiece = null;
+            isMultiJumping = false;
+            activeSequences = [];
+            pendingCaptured = [];
+            multiJumpStartPiece = EMPTY;
+            lastMoveFrom = null;
+            lastMoveTo = null;
+            showingHint = false;
+            quietKingPlies = 0;
+
+            hideAllOverlays();
+            updateOpponentHeader();
+            prepareTurn();
+        }
+
+        function prepareTurn() {
+            selectedPiece = null;
+            isMultiJumping = false;
+            activeSequences = [];
+            pendingCaptured = [];
+            showingHint = false;
+
+            const { actions, maxCaptures } = generateLegalActions(board, currentPlayer);
+            legalActions = actions;
+            maxCaptureCount = maxCaptures;
+
+            updateScoreboard();
+
+            // Check winst / verlies / remise
+            if (legalActions.length === 0) {
+                finishGame(currentPlayer === WHITE ? 'black_wins' : 'white_wins');
+                return;
+            }
+            if (quietKingPlies >= 50) {
+                finishGame('draw');
+                return;
+            }
+
+            renderBoard();
+            updateStatusBanner();
+
+            if (gameMode === 'ai' && currentPlayer === BLACK) {
+                isAIAnimating = true;
+                aiTimer = setTimeout(runAITurn, 650);
+            } else {
+                isAIAnimating = false;
+                scheduleHintTimer();
+            }
+        }
+
+        function isHumanTurn() {
+            if (!gameActive || isAIAnimating) return false;
+            if (gameMode === 'pvp') return true;
+            return currentPlayer === WHITE;
+        }
+
+        function getCurrentAllowedActions() {
+            return isMultiJumping ? activeSequences : legalActions;
+        }
+
+        function getValidNextStepsForSelected() {
+            if (!selectedPiece) return [];
+            const pool = getCurrentAllowedActions();
+            const map = new Map();
+            for (const act of pool) {
+                if (act.from.r === selectedPiece.r && act.from.c === selectedPiece.c) {
+                    const step = act.steps[0];
+                    const key = `${step.to.r},${step.to.c}`;
+                    if (!map.has(key)) {
+                        map.set(key, step);
+                    }
+                }
+            }
+            return Array.from(map.values());
+        }
+
+        function handleBoardTap(r, c) {
+            if (!isHumanTurn()) return;
+
+            showingHint = false;
+            clearTimeout(hintTimer);
+
+            // 1. Check of gebruiker op een geldig doelvakje tikt
+            const nextSteps = getValidNextStepsForSelected();
+            const chosenStep = nextSteps.find(s => s.to.r === r && s.to.c === c);
+            if (chosenStep) {
+                executeHumanStep(chosenStep);
+                return;
+            }
+
+            // 2. Anders: check of gebruiker op een eigen steen tikt
+            const val = board[r][c];
+            if (val !== EMPTY && Math.sign(val) === currentPlayer) {
+                if (isMultiJumping) {
+                    // Alleen het meerslag-stuk blijft actief
+                    if (selectedPiece && (r !== selectedPiece.r || c !== selectedPiece.c)) {
+                        SoundFX.nudge();
+                        shakePieceAt(r, c);
+                    }
+                    return;
+                }
+
+                const canPlay = legalActions.some(a => a.from.r === r && a.from.c === c);
+                if (!canPlay) {
+                    SoundFX.nudge();
+                    shakePieceAt(r, c);
+                    if (maxCaptureCount > 0) {
+                        const titleEl = document.getElementById('status-title');
+                        const subEl = document.getElementById('status-sub');
+                        titleEl.textContent = maxCaptureCount > 1
+                            ? `🔥 Verplicht meerslag (${maxCaptureCount} stenen)!`
+                            : '⚔️ Slaan is verplicht!';
+                        subEl.textContent = 'Kies een steen met de oranje gloed!';
+                    }
+                    scheduleHintTimer();
+                    return;
+                }
+
+                // Selecteer deze steen
+                SoundFX.select();
+                selectedPiece = { r, c };
+                renderBoard();
+                return;
+            }
+
+            // Tik op een ander leeg vakje: deselecteer (behalve tijdens meerslag)
+            if (!isMultiJumping && selectedPiece) {
+                selectedPiece = null;
+                renderBoard();
+                scheduleHintTimer();
+            }
+        }
+
+        function executeHumanStep(step) {
+            const from = { ...selectedPiece };
+            const pool = getCurrentAllowedActions();
+
+            // Filter acties die precies met deze stap beginnen
+            const matching = pool.filter(a =>
+                a.from.r === from.r &&
+                a.from.c === from.c &&
+                a.steps[0].to.r === step.to.r &&
+                a.steps[0].to.c === step.to.c &&
+                ((!a.steps[0].jumped && !step.jumped) ||
+                    (a.steps[0].jumped && step.jumped &&
+                        a.steps[0].jumped.r === step.jumped.r &&
+                        a.steps[0].jumped.c === step.jumped.c))
+            );
+
+            if (!isMultiJumping) {
+                multiJumpStartPiece = board[from.r][from.c];
+                lastMoveFrom = { ...from };
+            }
+            lastMoveTo = { ...step.to };
+
+            // Verplaats de steen op het bord
+            board[from.r][from.c] = EMPTY;
+            board[step.to.r][step.to.c] = multiJumpStartPiece;
+
+            if (step.jumped) {
+                pendingCaptured.push({ ...step.jumped });
+                SoundFX.capture();
+            } else {
+                SoundFX.move();
+            }
+
+            // Zijn er nog vervolgsprongen in deze slagsequentie?
+            const continuations = matching
+                .filter(a => a.steps.length > 1)
+                .map(a => ({
+                    from: { ...step.to },
+                    piece: a.piece,
+                    isCapture: true,
+                    totalCaptures: a.steps.length - 1,
+                    steps: a.steps.slice(1)
+                }));
+
+            if (continuations.length > 0) {
+                isMultiJumping = true;
+                activeSequences = continuations;
+                selectedPiece = { ...step.to };
+                renderBoard();
+                updateStatusBanner();
+                return;
+            }
+
+            // Beurt afronden: verwijder geslagen stenen definitief
+            finalizeTurn(step.to, multiJumpStartPiece, pendingCaptured.length > 0);
+        }
+
+        function runAITurn() {
+            if (!gameActive || currentPlayer !== BLACK) return;
+            const action = chooseAIAction(board, currentLevel);
+            if (!action) {
+                finishGame('white_wins');
+                return;
+            }
+
+            const startPiece = board[action.from.r][action.from.c];
+            lastMoveFrom = { ...action.from };
+            pendingCaptured = [];
+
+            let stepIdx = 0;
+            let curPos = { ...action.from };
+
+            function animateStep() {
+                if (!gameActive) return;
+                const step = action.steps[stepIdx];
+                board[curPos.r][curPos.c] = EMPTY;
+                board[step.to.r][step.to.c] = startPiece;
+                curPos = { ...step.to };
+                lastMoveTo = { ...step.to };
+
+                if (step.jumped) {
+                    pendingCaptured.push({ ...step.jumped });
+                    SoundFX.capture();
+                } else {
+                    SoundFX.move();
+                }
+
+                renderBoard();
+                stepIdx++;
+
+                if (stepIdx < action.steps.length) {
+                    aiTimer = setTimeout(animateStep, 480);
+                } else {
+                    aiTimer = setTimeout(() => {
+                        finalizeTurn(curPos, startPiece, pendingCaptured.length > 0);
+                    }, 220);
+                }
+            }
+
+            animateStep();
+        }
+
+        function finalizeTurn(endPos, movedPiece, didCapture) {
+            for (const cap of pendingCaptured) {
+                board[cap.r][cap.c] = EMPTY;
+            }
+            pendingCaptured = [];
+
+            // Promotie tot lange dam alleen aan het EINDE van de beurt
+            let promoted = false;
+            if (movedPiece === WHITE && endPos.r === 0) {
+                board[endPos.r][endPos.c] = WHITE_KING;
+                promoted = true;
+            } else if (movedPiece === BLACK && endPos.r === BOARD_SIZE - 1) {
+                board[endPos.r][endPos.c] = BLACK_KING;
+                promoted = true;
+            }
+
+            if (promoted) {
+                SoundFX.king();
+            }
+
+            // Remiseteller: reset bij elke slag of zet met gewone schijf
+            if (didCapture || !isKingPiece(movedPiece)) {
+                quietKingPlies = 0;
+            } else {
+                quietKingPlies++;
+            }
+
+            currentPlayer = -currentPlayer;
+            prepareTurn();
+        }
+
+        function finishGame(outcome) {
+            gameActive = false;
+            isAIAnimating = false;
+            clearAllTimers();
+            renderBoard();
+            updateScoreboard();
+
+            const endEmoji = document.getElementById('end-emoji');
+            const endTitle = document.getElementById('end-title');
+            const endSub = document.getElementById('end-subtitle');
+            const endTip = document.getElementById('end-tip');
+            const btnPrimary = document.getElementById('btn-end-primary');
+            const btnSecondary = document.getElementById('btn-end-secondary');
+
+            if (outcome === 'draw') {
+                SoundFX.king();
+                endEmoji.textContent = '🤝';
+                endTitle.textContent = 'Gelijkspel!';
+                endSub.textContent = 'Remise — jullie waren even sterk!';
+                endTip.textContent = 'Na 25 zetten met alleen dammen zonder slaan is het gelijkspel.';
+                btnPrimary.textContent = '🔄 Nieuw potje';
+                btnPrimary.onclick = () => startGame();
+                btnSecondary.style.display = 'none';
+            } else if (gameMode === 'pvp') {
+                SoundFX.win();
+                startFireworks();
+                const whiteWon = outcome === 'white_wins';
+                endEmoji.textContent = '🏆';
+                endTitle.textContent = whiteWon ? 'Wit heeft gewonnen!' : 'Zwart heeft gewonnen!';
+                endSub.textContent = 'Wat een spannend potje dammen!';
+                endTip.textContent = whiteWon
+                    ? '⚪ Wit is de damkampioen van dit potje!'
+                    : '⚫ Zwart is de damkampioen van dit potje!';
+                btnPrimary.textContent = '🔄 Nog een potje samen!';
+                btnPrimary.onclick = () => startGame();
+                btnSecondary.style.display = 'none';
+            } else if (outcome === 'white_wins') {
+                SoundFX.win();
+                startFireworks();
+                const lvlCfg = LEVELS[currentLevel - 1];
+                let unlockedNew = false;
+                if (currentLevel === maxUnlockedLevel && maxUnlockedLevel < 10) {
+                    maxUnlockedLevel++;
+                    saveStorage('dammenMaxLevel', maxUnlockedLevel);
+                    unlockedNew = true;
+                }
+                endEmoji.textContent = currentLevel === 10 ? '👑' : '🏆';
+                endTitle.textContent = currentLevel === 10 ? 'DAM-KAMPIOEN!' : 'GEWONNEN!';
+                endSub.textContent = `Je hebt ${lvlCfg.emoji} ${lvlCfg.name} (Niveau ${currentLevel}) verslagen!`;
+                if (unlockedNew) {
+                    const nextCfg = LEVELS[maxUnlockedLevel - 1];
+                    endTip.textContent = `🎉 Nieuw niveau vrijgespeeld: Niveau ${maxUnlockedLevel} — ${nextCfg.emoji} ${nextCfg.name}!`;
+                    btnPrimary.textContent = `▶ Speel Niveau ${maxUnlockedLevel}!`;
+                    btnPrimary.onclick = () => {
+                        currentLevel = maxUnlockedLevel;
+                        startGame();
+                    };
+                    btnSecondary.style.display = 'block';
+                    btnSecondary.textContent = `🔄 Nog een keer Niveau ${currentLevel}`;
+                    btnSecondary.onclick = () => startGame();
+                } else if (currentLevel < 10) {
+                    endTip.textContent = 'Knap gespeeld! Klaar voor het volgende niveau?';
+                    btnPrimary.textContent = `▶ Naar Niveau ${currentLevel + 1}!`;
+                    btnPrimary.onclick = () => {
+                        currentLevel = Math.min(10, currentLevel + 1);
+                        startGame();
+                    };
+                    btnSecondary.style.display = 'block';
+                    btnSecondary.textContent = '🔄 Dit niveau opnieuw';
+                    btnSecondary.onclick = () => startGame();
+                } else {
+                    endTip.textContent = '🏅 Ongelofelijk! Je hebt alle 10 niveaus uitgespeeld!';
+                    btnPrimary.textContent = '🔄 Nog een keer tegen de Grootmeester';
+                    btnPrimary.onclick = () => startGame();
+                    btnSecondary.style.display = 'none';
+                }
+            } else {
+                SoundFX.lose();
+                endEmoji.textContent = '💪';
+                endTitle.textContent = 'Goed geprobeerd!';
+                endSub.textContent = `${LEVELS[currentLevel - 1].emoji} ${LEVELS[currentLevel - 1].name} won dit potje.`;
+                endTip.textContent = ENCOURAGING_TIPS[Math.floor(Math.random() * ENCOURAGING_TIPS.length)];
+                btnPrimary.textContent = '🔄 Probeer opnieuw!';
+                btnPrimary.onclick = () => startGame();
+                btnSecondary.style.display = 'none';
+            }
+
+            endTimer = setTimeout(() => {
+                document.getElementById('end-overlay').classList.remove('hidden');
+            }, outcome === 'white_wins' || gameMode === 'pvp' ? 900 : 500);
+        }
+
+        // ============================================================
+        // 7. RENDERING, HINTS & HUD
+        // ============================================================
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            const validDests = getValidNextStepsForSelected();
+            const forcedStarts = new Set();
+            const hintStarts = new Set();
+
+            if (isHumanTurn()) {
+                if (isMultiJumping && selectedPiece) {
+                    forcedStarts.add(`${selectedPiece.r},${selectedPiece.c}`);
+                } else if (maxCaptureCount > 0) {
+                    for (const a of legalActions) {
+                        forcedStarts.add(`${a.from.r},${a.from.c}`);
+                    }
+                }
+                if (showingHint && !selectedPiece) {
+                    for (const a of legalActions) {
+                        hintStarts.add(`${a.from.r},${a.from.c}`);
+                    }
+                }
+            }
+
+            const pendingCapSet = new Set(pendingCaptured.map(p => `${p.r},${p.c}`));
+
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    const isDark = (r + c) % 2 === 1;
+                    cell.className = `cell ${isDark ? 'dark-cell' : 'light-cell'}`;
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+
+                    if (isDark) {
+                        cell.setAttribute('role', 'button');
+                        cell.setAttribute('tabindex', '0');
+
+                        if (lastMoveFrom && lastMoveFrom.r === r && lastMoveFrom.c === c) {
+                            cell.classList.add('last-move-from');
+                        }
+                        if (lastMoveTo && lastMoveTo.r === r && lastMoveTo.c === c) {
+                            cell.classList.add('last-move-to');
+                        }
+
+                        const destStep = validDests.find(s => s.to.r === r && s.to.c === c);
+                        if (destStep) {
+                            cell.classList.add('valid-dest');
+                            if (destStep.jumped) cell.classList.add('is-capture-dest');
+                        } else if (hintStarts.has(`${r},${c}`)) {
+                            cell.classList.add('hint-source');
+                        }
+
+                        const pieceVal = board[r][c];
+                        const pieceDesc = pieceVal === WHITE ? ' witte steen'
+                            : pieceVal === WHITE_KING ? ' witte dam'
+                            : pieceVal === BLACK ? ' zwarte steen'
+                            : pieceVal === BLACK_KING ? ' zwarte dam'
+                            : destStep ? ' geldig doelvak' : ' leeg';
+                        cell.setAttribute('aria-label', `Vak ${r}-${c}${pieceDesc}`);
+
+                        cell.addEventListener('click', () => handleBoardTap(r, c));
+                        cell.addEventListener('keydown', (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleBoardTap(r, c);
+                            }
+                        });
+                    }
+
+                    const val = board[r][c];
+                    if (val !== EMPTY) {
+                        const piece = document.createElement('div');
+                        const colorCls = val > 0 ? 'white' : 'black';
+                        const kingCls = isKingPiece(val) ? ' king' : '';
+                        piece.className = `piece ${colorCls}${kingCls}`;
+
+                        if (isKingPiece(val)) {
+                            const crown = document.createElement('span');
+                            crown.className = 'crown';
+                            crown.textContent = '👑';
+                            piece.appendChild(crown);
+                        }
+
+                        if (selectedPiece && selectedPiece.r === r && selectedPiece.c === c) {
+                            piece.classList.add('selected');
+                        } else if (forcedStarts.has(`${r},${c}`)) {
+                            piece.classList.add('forced-capture');
+                        }
+
+                        if (pendingCapSet.has(`${r},${c}`)) {
+                            piece.classList.add('captured-pending');
+                        }
+
+                        cell.appendChild(piece);
+                    }
+
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function shakePieceAt(r, c) {
+            const cell = document.querySelector(`#board .cell[data-r="${r}"][data-c="${c}"] .piece`);
+            if (!cell) return;
+            cell.classList.remove('shake');
+            void cell.offsetWidth;
+            cell.classList.add('shake');
+        }
+
+        function updateOpponentHeader() {
+            const avatar = document.getElementById('hud-avatar');
+            const kicker = document.getElementById('hud-kicker');
+            const name = document.getElementById('hud-opponent');
+            const labelWhite = document.getElementById('label-white');
+            const labelBlack = document.getElementById('label-black');
+
+            if (gameMode === 'pvp') {
+                avatar.textContent = '👥';
+                kicker.textContent = 'Samen op 1 scherm';
+                name.textContent = 'Wit vs. Zwart';
+                labelWhite.textContent = 'Speler 1';
+                labelBlack.textContent = 'Speler 2';
+            } else {
+                const cfg = LEVELS[currentLevel - 1];
+                avatar.textContent = cfg.emoji;
+                kicker.textContent = `Niveau ${cfg.level} van 10`;
+                name.textContent = cfg.name;
+                labelWhite.textContent = 'Jij (Wit)';
+                labelBlack.textContent = cfg.short;
+            }
+        }
+
+        function updateScoreboard() {
+            let wCount = 0, wKings = 0, bCount = 0, bKings = 0;
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const v = board[r][c];
+                    if (v === WHITE) wCount++;
+                    else if (v === WHITE_KING) { wCount++; wKings++; }
+                    else if (v === BLACK) bCount++;
+                    else if (v === BLACK_KING) { bCount++; bKings++; }
+                }
+            }
+            document.getElementById('score-white').textContent = wKings > 0 ? `${wCount} (👑${wKings})` : `${wCount}`;
+            document.getElementById('score-black').textContent = bKings > 0 ? `${bCount} (👑${bKings})` : `${bCount}`;
+
+            document.getElementById('pill-white').classList.toggle('active-turn', currentPlayer === WHITE && gameActive);
+            document.getElementById('pill-black').classList.toggle('active-turn', currentPlayer === BLACK && gameActive);
+        }
+
+        function updateStatusBanner() {
+            const card = document.getElementById('status-card');
+            const title = document.getElementById('status-title');
+            const sub = document.getElementById('status-sub');
+
+            card.className = 'hud-card';
+
+            if (!gameActive) return;
+
+            if (gameMode === 'ai' && currentPlayer === BLACK) {
+                card.classList.add('state-ai');
+                title.textContent = `${LEVELS[currentLevel - 1].emoji} Computer denkt…`;
+                sub.textContent = 'Even kijken welke zet zwart doet.';
+                return;
+            }
+
+            const who = gameMode === 'pvp'
+                ? (currentPlayer === WHITE ? '⚪ Wit' : '⚫ Zwart')
+                : '⚪ Jij';
+
+            if (isMultiJumping) {
+                card.classList.add('state-capture');
+                title.textContent = '🔥 Doorslaan!';
+                sub.textContent = 'Tik op het gele doelvakje om verder te slaan!';
+                return;
+            }
+
+            if (maxCaptureCount > 0) {
+                card.classList.add('state-capture');
+                if (maxCaptureCount > 1) {
+                    title.textContent = `🔥 Meerslag: ${maxCaptureCount} stenen!`;
+                    sub.textContent = `${who}: kies een gloeiende steen om ${maxCaptureCount}× te slaan.`;
+                } else {
+                    title.textContent = '⚔️ Verplicht slaan!';
+                    sub.textContent = `${who}: tik op een gloeiende steen en sla de tegenstander!`;
+                }
+                return;
+            }
+
+            if (gameMode === 'pvp' && currentPlayer === BLACK) {
+                card.classList.add('state-black-turn');
+                title.textContent = '⚫ Zwart is aan zet!';
+                sub.textContent = 'Tik op een zwarte steen om te zetten.';
+            } else {
+                title.textContent = `${who} ${who === '⚪ Jij' ? 'bent' : 'is'} aan zet!`;
+                sub.textContent = 'Tik op een steen om je zetten te zien.';
+            }
+        }
+
+        function scheduleHintTimer() {
+            clearTimeout(hintTimer);
+            if (!autoHintEnabled || !isHumanTurn()) return;
+            hintTimer = setTimeout(() => {
+                if (!isHumanTurn() || selectedPiece) return;
+                showingHint = true;
+                renderBoard();
+            }, 5000);
+        }
+
+        function triggerManualHint() {
+            if (!isHumanTurn()) return;
+            SoundFX.select();
+            if (isMultiJumping) {
+                renderBoard();
+                return;
+            }
+            // Selecteer een willekeurige (of beste) geldige zet om duidelijk te tonen
+            showingHint = true;
+            if (!selectedPiece && legalActions.length > 0) {
+                const sample = legalActions[0];
+                selectedPiece = { ...sample.from };
+            }
+            renderBoard();
+        }
+
+        // ============================================================
+        // 8. RESPONSIVE BORD-GROOTTE BEREKENEN
+        // ============================================================
+        function fitBoardSize() {
+            const stage = document.getElementById('game-stage');
+            const boardEl = document.getElementById('board');
+            const hud = document.getElementById('hud-panel');
+            if (!stage || !boardEl) return;
+
+            const isPortrait = window.innerHeight > window.innerWidth;
+            const stageRect = stage.getBoundingClientRect();
+
+            let available;
+            if (isPortrait) {
+                const hudH = hud ? hud.getBoundingClientRect().height : 190;
+                const maxH = stageRect.height - hudH - 42;
+                const maxW = stageRect.width - 32;
+                available = Math.min(maxW, maxH, 540);
+            } else {
+                const hudMinW = window.innerHeight <= 440 ? 225 : 265;
+                const maxH = stageRect.height - 34;
+                const maxW = stageRect.width - hudMinW - 44;
+                available = Math.min(maxW, maxH, 660);
+            }
+
+            // Rond af op veelvoud van 10 voor haarscherpe vakjes
+            const clamped = Math.max(240, Math.floor(available / 10) * 10);
+            boardEl.style.setProperty('--board-px', `${clamped}px`);
+        }
+
+        window.addEventListener('resize', () => {
+            fitBoardSize();
+            resizeFireworks();
+        });
+        window.addEventListener('orientationchange', () => setTimeout(fitBoardSize, 120));
+
+        // ============================================================
+        // 9. MENU'S, FULLSCREEN & OUDER-INSTELLINGEN
+        // ============================================================
+        function hideAllOverlays() {
+            document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        }
+
+        function renderMenuLevels() {
+            const grid = document.getElementById('levels-grid');
+            grid.innerHTML = '';
+
+            LEVELS.forEach(cfg => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const unlocked = cfg.level <= maxUnlockedLevel;
+                const beaten = cfg.level < maxUnlockedLevel;
+                btn.className = 'level-btn' +
+                    (cfg.level === currentLevel ? ' selected' : '') +
+                    (beaten ? ' beaten' : '');
+                btn.disabled = !unlocked;
+                btn.innerHTML = `
+                    <span class="level-emoji" aria-hidden="true">${unlocked ? cfg.emoji : '🔒'}</span>
+                    <span class="level-num">Niveau ${cfg.level}</span>
+                    <span class="level-name">${unlocked ? cfg.short : 'Gesloten'}</span>
+                `;
+                if (unlocked) {
+                    btn.addEventListener('click', () => {
+                        SoundFX.select();
+                        currentLevel = cfg.level;
+                        renderMenuLevels();
+                    });
+                }
+                grid.appendChild(btn);
+            });
+        }
+
+        function updateMenuModeUI() {
+            document.getElementById('tab-ai').classList.toggle('active', gameMode === 'ai');
+            document.getElementById('tab-pvp').classList.toggle('active', gameMode === 'pvp');
+            document.getElementById('level-picker-section').style.display = gameMode === 'ai' ? 'flex' : 'none';
+            document.getElementById('pvp-info-box').style.display = gameMode === 'pvp' ? 'block' : 'none';
+        }
+
+        function openStartMenu() {
+            clearAllTimers();
+            stopFireworks();
+            gameActive = false;
+            hideAllOverlays();
+            renderMenuLevels();
+            updateMenuModeUI();
+            document.getElementById('menu-overlay').classList.remove('hidden');
+            updateFsButtons();
+        }
+
+        function updateSoundButton() {
+            const btn = document.getElementById('btn-sound');
+            btn.textContent = SoundFX.enabled ? '🔊 Aan' : '🔇 Uit';
+        }
+
+        function updateAutoHintButton() {
+            const btn = document.getElementById('btn-toggle-autohint');
+            btn.textContent = autoHintEnabled ? 'AAN' : 'UIT';
+            btn.classList.toggle('off', !autoHintEnabled);
+        }
+
+        // Volledig scherm ondersteuning voor Android Chrome + Chromecast
+        function isStandaloneApp() {
+            return window.matchMedia('(display-mode: fullscreen)').matches
+                || window.matchMedia('(display-mode: standalone)').matches
+                || window.navigator.standalone === true;
+        }
+
+        function requestFullscreenSafely() {
+            if (isStandaloneApp()) return;
+            if (document.fullscreenElement || document.webkitFullscreenElement) return;
+            const el = document.documentElement;
+            const req = el.requestFullscreen || el.webkitRequestFullscreen;
+            if (req) Promise.resolve(req.call(el)).catch(() => { });
+        }
+
+        function toggleFullscreen() {
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+            if (fsEl) {
+                const ex = document.exitFullscreen || document.webkitExitFullscreen;
+                if (ex) Promise.resolve(ex.call(document)).catch(() => { });
+            } else {
+                requestFullscreenSafely();
+            }
+        }
+
+        function updateFsButtons() {
+            const canFs = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+            const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            ['btn-fs-menu', 'btn-fs-pause'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                if (isStandaloneApp() || !canFs) {
+                    btn.style.display = 'none';
+                    return;
+                }
+                btn.style.display = 'inline-flex';
+                btn.textContent = active ? '✕ Sluit volledig scherm' : '⛶ Volledig scherm';
+            });
+            setTimeout(fitBoardSize, 60);
+        }
+
+        document.addEventListener('fullscreenchange', updateFsButtons);
+        document.addEventListener('webkitfullscreenchange', updateFsButtons);
+
+        // ============================================================
+        // 10. VUURWERK ANIMATIE BIJ WINST
+        // ============================================================
+        const fwCanvas = document.getElementById('fireworks');
+        const fwCtx = fwCanvas.getContext('2d');
+        let fwParticles = [];
+        let fwAnimId = null;
+
+        function resizeFireworks() {
+            fwCanvas.width = window.innerWidth;
+            fwCanvas.height = window.innerHeight;
+        }
+        resizeFireworks();
+
+        function spawnBurst(x, y) {
+            const palette = ['#ff6b6b', '#ffd32a', '#2ecc71', '#54a0ff', '#ff9ff3', '#48dbfb'];
+            const color = palette[Math.floor(Math.random() * palette.length)];
+            for (let i = 0; i < 42; i++) {
+                const angle = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.2;
+                const speed = 2.2 + Math.random() * 5.2;
+                fwParticles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1,
+                    size: 2.5 + Math.random() * 2.5,
+                    color
+                });
+            }
+        }
+
+        function loopFireworks() {
+            fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+            if (Math.random() < 0.065) {
+                spawnBurst(
+                    fwCanvas.width * (0.15 + Math.random() * 0.7),
+                    fwCanvas.height * (0.12 + Math.random() * 0.42)
+                );
+            }
+            for (let i = fwParticles.length - 1; i >= 0; i--) {
+                const p = fwParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.09;
+                p.life -= 0.018;
+                if (p.life <= 0) {
+                    fwParticles.splice(i, 1);
+                    continue;
+                }
+                fwCtx.globalAlpha = p.life;
+                fwCtx.fillStyle = p.color;
+                fwCtx.beginPath();
+                fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                fwCtx.fill();
+            }
+            fwCtx.globalAlpha = 1;
+            fwAnimId = requestAnimationFrame(loopFireworks);
+        }
+
+        function startFireworks() {
+            if (!fwAnimId) {
+                spawnBurst(fwCanvas.width * 0.35, fwCanvas.height * 0.25);
+                spawnBurst(fwCanvas.width * 0.65, fwCanvas.height * 0.28);
+                loopFireworks();
+            }
+        }
+
+        function stopFireworks() {
+            if (fwAnimId) {
+                cancelAnimationFrame(fwAnimId);
+                fwAnimId = null;
+            }
+            fwParticles = [];
+            fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+        }
+
+        // ============================================================
+        // 11. EVENT LISTENERS & INITIALISATIE
+        // ============================================================
+        document.getElementById('tab-ai').addEventListener('click', () => {
+            SoundFX.select();
+            gameMode = 'ai';
+            updateMenuModeUI();
+        });
+
+        document.getElementById('tab-pvp').addEventListener('click', () => {
+            SoundFX.select();
+            gameMode = 'pvp';
+            updateMenuModeUI();
+        });
+
+        document.getElementById('btn-start-play').addEventListener('click', () => {
+            SoundFX.ensureCtx();
+            SoundFX.king();
+            requestFullscreenSafely();
+            startGame();
+            setTimeout(fitBoardSize, 60);
+        });
+
+        document.getElementById('btn-hint').addEventListener('click', triggerManualHint);
+
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            SoundFX.enabled = !SoundFX.enabled;
+            saveStorage('dammenSoundEnabled', SoundFX.enabled);
+            updateSoundButton();
+            if (SoundFX.enabled) SoundFX.select();
+        });
+
+        let restartConfirmTimer = null;
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            const btn = document.getElementById('btn-restart');
+            if (!restartConfirmTimer) {
+                SoundFX.nudge();
+                btn.textContent = '⚠️ Zeker?';
+                restartConfirmTimer = setTimeout(() => {
+                    restartConfirmTimer = null;
+                    btn.textContent = '🔄 Opnieuw';
+                }, 3000);
+                return;
+            }
+            clearTimeout(restartConfirmTimer);
+            restartConfirmTimer = null;
+            btn.textContent = '🔄 Opnieuw';
+            SoundFX.select();
+            startGame();
+        });
+
+        document.getElementById('btn-menu').addEventListener('click', () => {
+            SoundFX.select();
+            clearTimeout(hintTimer);
+            document.getElementById('pause-subtitle').textContent = gameMode === 'pvp'
+                ? 'Samen op 1 scherm · Wit vs. Zwart'
+                : `Niveau ${currentLevel} · ${LEVELS[currentLevel - 1].emoji} ${LEVELS[currentLevel - 1].name}`;
+            document.getElementById('pause-overlay').classList.remove('hidden');
+            updateFsButtons();
+        });
+
+        document.getElementById('btn-resume').addEventListener('click', () => {
+            SoundFX.select();
+            document.getElementById('pause-overlay').classList.add('hidden');
+            scheduleHintTimer();
+        });
+
+        document.getElementById('btn-pause-restart').addEventListener('click', () => {
+            SoundFX.select();
+            startGame();
+        });
+
+        document.getElementById('btn-back-to-menu').addEventListener('click', () => {
+            SoundFX.select();
+            openStartMenu();
+        });
+
+        document.getElementById('btn-end-menu').addEventListener('click', () => {
+            SoundFX.select();
+            openStartMenu();
+        });
+
+        document.getElementById('btn-fs-menu').addEventListener('click', toggleFullscreen);
+        document.getElementById('btn-fs-pause').addEventListener('click', toggleFullscreen);
+
+        // Ouder-instellingen
+        document.getElementById('btn-parent-open').addEventListener('click', () => {
+            SoundFX.select();
+            resetConfirmArmed = false;
+            document.getElementById('btn-reset-progress').textContent = '🗑️ Voortgang resetten naar Niveau 1';
+            updateAutoHintButton();
+            document.getElementById('parent-overlay').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-parent-close').addEventListener('click', () => {
+            SoundFX.select();
+            document.getElementById('parent-overlay').classList.add('hidden');
+            renderMenuLevels();
+        });
+
+        document.getElementById('btn-toggle-autohint').addEventListener('click', () => {
+            autoHintEnabled = !autoHintEnabled;
+            saveStorage('dammenAutoHint', autoHintEnabled);
+            updateAutoHintButton();
+            SoundFX.select();
+        });
+
+        document.getElementById('btn-unlock-all').addEventListener('click', () => {
+            maxUnlockedLevel = 10;
+            saveStorage('dammenMaxLevel', 10);
+            SoundFX.king();
+            renderMenuLevels();
+            document.getElementById('btn-unlock-all').textContent = '✓ Alle 10 niveaus zijn nu open!';
+            setTimeout(() => {
+                document.getElementById('btn-unlock-all').textContent = '🔓 Alle 10 niveaus vrijspelen';
+            }, 1800);
+        });
+
+        document.getElementById('btn-reset-progress').addEventListener('click', () => {
+            const btn = document.getElementById('btn-reset-progress');
+            if (!resetConfirmArmed) {
+                resetConfirmArmed = true;
+                SoundFX.nudge();
+                btn.textContent = '⚠️ Tik nogmaals om zeker te resetten!';
+                return;
+            }
+            resetConfirmArmed = false;
+            maxUnlockedLevel = 1;
+            currentLevel = 1;
+            saveStorage('dammenMaxLevel', 1);
+            SoundFX.move();
+            renderMenuLevels();
+            btn.textContent = '✓ Voortgang teruggezet naar Niveau 1';
+            setTimeout(() => {
+                btn.textContent = '🗑️ Voortgang resetten naar Niveau 1';
+            }, 1800);
+        });
+
+        // Toetsenbord sneltoetsen (desktop)
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const pause = document.getElementById('pause-overlay');
+                const menu = document.getElementById('menu-overlay');
+                const parent = document.getElementById('parent-overlay');
+                if (!parent.classList.contains('hidden')) {
+                    parent.classList.add('hidden');
+                } else if (!pause.classList.contains('hidden')) {
+                    pause.classList.add('hidden');
+                } else if (menu.classList.contains('hidden') && gameActive) {
+                    document.getElementById('btn-menu').click();
+                }
+            } else if ((e.key === 'h' || e.key === 'H') && gameActive) {
+                triggerManualHint();
+            } else if ((e.key === 'm' || e.key === 'M') && gameActive) {
+                document.getElementById('btn-sound').click();
+            }
+        });
+
+        // Initialisatie
+        board = createInitialBoard();
+        updateSoundButton();
+        updateAutoHintButton();
+        updateOpponentHeader();
+        updateScoreboard();
+        renderBoard();
+        openStartMenu();
+        fitBoardSize();
+        requestAnimationFrame(fitBoardSize);
+    </script>
+</body>
+
+</html>
