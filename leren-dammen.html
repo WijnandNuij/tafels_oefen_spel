@@ -14,6 +14,8 @@
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%238c5228'/><circle cx='50' cy='52' r='34' fill='%23fff6df' stroke='%23d4a84b' stroke-width='7'/><text x='50' y='66' text-anchor='middle' font-size='44'>👑</text></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;800;900&display=swap"
         rel="stylesheet">
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -708,11 +710,17 @@
             color: #636e72;
         }
 
-        /* Spelstand kiezer (Computer vs 2 Spelers) */
+        /* Spelstand kiezer (Computer vs 1 Scherm vs 2 Telefoons) */
         .mode-tabs {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        @media (max-width: 580px) {
+            .mode-tabs {
+                grid-template-columns: 1fr;
+            }
         }
 
         .mode-tab {
@@ -721,12 +729,12 @@
             border: 3px solid #dcd3bf;
             background: #fff;
             color: #2d3436;
-            padding: 10px 12px;
+            padding: 8px 10px;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
+            gap: 8px;
             text-align: left;
             transition: transform 0.1s, border-color 0.15s, background 0.15s;
         }
@@ -860,6 +868,174 @@
             color: #1e4d7b;
             font-size: clamp(0.92rem, 1.8vw, 1.08rem);
             line-height: 1.4;
+        }
+
+        /* 2-Telefoon Multiplayer Lobby */
+        #pvp2-lobby-box {
+            background: #f6f1ff;
+            border: 3px solid #a29bfe;
+            border-radius: 20px;
+            padding: 14px;
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+            text-align: center;
+        }
+
+        .pvp2-role-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        @media (max-width: 560px) {
+            .pvp2-role-grid,
+            .pvp2-host-split {
+                grid-template-columns: 1fr !important;
+            }
+        }
+
+        .pvp2-role-card {
+            background: #fff;
+            border: 3px solid #d7c9ff;
+            border-radius: 18px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pvp2-role-card.host-card {
+            border-color: #16a085;
+            background: linear-gradient(180deg, #effef9 0%, #fff 45%);
+        }
+
+        .pvp2-role-card.guest-card {
+            border-color: #8c52ff;
+            background: linear-gradient(180deg, #f6f0ff 0%, #fff 45%);
+        }
+
+        .pvp2-role-badge {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 0.78rem;
+            padding: 3px 10px;
+            border-radius: 999px;
+            color: #fff;
+            background: #16a085;
+        }
+
+        .guest-card .pvp2-role-badge {
+            background: #6c5ce7;
+        }
+
+        .pvp2-role-title {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 1.15rem;
+            color: #2d3436;
+            margin: 0;
+        }
+
+        .pvp2-role-desc {
+            font-size: 0.84rem;
+            font-weight: 800;
+            color: #636e72;
+            margin: 0 0 4px 0;
+            line-height: 1.3;
+        }
+
+        .pvp2-host-split {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 14px;
+            align-items: center;
+        }
+
+        .pvp2-qr-card {
+            background: #fff;
+            border: 3px dashed #8c52ff;
+            border-radius: 18px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #pvp2-qr-container svg {
+            width: 136px;
+            height: 136px;
+            display: block;
+            border-radius: 8px;
+            background: #fff;
+            padding: 4px;
+        }
+
+        .pvp2-code-display {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: clamp(1.6rem, 4vw, 2.3rem);
+            letter-spacing: 6px;
+            background: #efe6ff;
+            color: #5b21b6;
+            border: 3px solid #8c52ff;
+            border-radius: 14px;
+            padding: 4px 16px;
+            display: inline-block;
+        }
+
+        .pvp2-code-input {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 2rem;
+            letter-spacing: 7px;
+            text-transform: uppercase;
+            text-align: center;
+            width: 220px;
+            max-width: 100%;
+            padding: 8px 12px;
+            border: 4px solid #8c52ff;
+            border-radius: 16px;
+            background: #fff;
+            color: #5b21b6;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .pvp2-status-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-weight: 900;
+            font-size: 0.9rem;
+            background: #fff3cd;
+            border: 3px solid #ffc107;
+            color: #7d5a00;
+        }
+
+        .pvp2-status-pill.connected {
+            background: #dff9eb;
+            border-color: #2ecc71;
+            color: #0b8457;
+        }
+
+        .pvp2-status-pill.error {
+            background: #ffe3e3;
+            border-color: #ff6b6b;
+            color: #b71c1c;
+        }
+
+        .big-cta.purple {
+            background: linear-gradient(180deg, #9b59ff 0%, #6c3ce0 100%);
+            box-shadow: 0 6px 0 #4821a8;
+        }
+
+        .big-cta:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            transform: none !important;
         }
 
         /* Korte spelregels strip */
@@ -1096,6 +1272,13 @@
                         <span class="mode-tab-desc">Samen op 1 scherm</span>
                     </span>
                 </button>
+                <button type="button" class="mode-tab" id="tab-pvp2">
+                    <span class="mode-tab-icon" aria-hidden="true">📱</span>
+                    <span>
+                        <span class="mode-tab-title">2 Telefoons</span>
+                        <span class="mode-tab-desc">Met QR of code</span>
+                    </span>
+                </button>
             </div>
 
             <div id="level-picker-section">
@@ -1106,6 +1289,64 @@
             <div id="pvp-info-box" style="display: none;">
                 ⚪ <strong>Wit begint!</strong> Daarna is ⚫ <strong>Zwart</strong> aan de beurt.<br>
                 Gezellig samen dammen op één telefoon of op de TV!
+            </div>
+
+            <div id="pvp2-lobby-box" style="display: none;">
+                <!-- Stap 1: Kies Telefoon 1 (Wit) of Telefoon 2 (Zwart) -->
+                <div id="pvp2-view-choice">
+                    <div class="pvp2-role-grid">
+                        <div class="pvp2-role-card host-card">
+                            <span class="pvp2-role-badge">TELEFOON 1 (+ TV)</span>
+                            <h3 class="pvp2-role-title">⚪ Spel starten (Wit)</h3>
+                            <p class="pvp2-role-desc">Maak een QR-code &amp; 4-letter code zodat de andere telefoon kan meedoen.</p>
+                            <button type="button" class="big-cta" id="btn-pvp2-host" style="min-height:54px; font-size:1.1rem;">📺 MAAK KAMER</button>
+                        </div>
+                        <div class="pvp2-role-card guest-card">
+                            <span class="pvp2-role-badge">TELEFOON 2</span>
+                            <h3 class="pvp2-role-title">⚫ Meedoen (Zwart)</h3>
+                            <p class="pvp2-role-desc">Scan de QR-code of typ de 4-letter code van Telefoon 1. Jouw bord draait mee!</p>
+                            <button type="button" class="big-cta purple" id="btn-pvp2-guest" style="min-height:54px; font-size:1.1rem;">🔗 DOE MEE</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stap 2A: Host wacht op Telefoon 2 -->
+                <div id="pvp2-view-host" style="display: none;">
+                    <div class="pvp2-host-split">
+                        <div class="pvp2-qr-card">
+                            <strong style="color:#5b21b6; font-size:0.88rem;">📱 Scan met Telefoon 2:</strong>
+                            <div id="pvp2-qr-container"></div>
+                            <div style="font-size:0.78rem; font-weight:800; color:#636e72;">Of typ deze 4-letter code:</div>
+                            <div class="pvp2-code-display" id="pvp2-room-code">----</div>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:10px; align-items:center;">
+                            <div class="pvp2-status-pill" id="pvp2-host-status">⏳ Kamer openen…</div>
+                            <div style="font-size:0.88rem; font-weight:800; color:#4b382a; line-height:1.35;">
+                                ⚪ Jij speelt <strong>Wit</strong> (onderaan).<br>
+                                ⚫ Telefoon 2 speelt <strong>Zwart</strong> (bord automatisch gedraaid).
+                            </div>
+                            <button type="button" class="big-cta" id="btn-pvp2-start" disabled style="min-height:58px; font-size:1.25rem;">
+                                ▶ START POTJE (wacht op speler 2)
+                            </button>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+                                <button type="button" class="nav-pill" id="btn-pvp2-host-back">← Andere rol</button>
+                                <button type="button" class="nav-pill" id="btn-pvp2-new-code">🔄 Nieuwe code</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stap 2B: Guest voert code in / wacht tot host start -->
+                <div id="pvp2-view-guest" style="display: none; flex-direction:column; align-items:center; gap:10px;">
+                    <div style="font-weight:900; color:#5b21b6; font-size:1rem;">⚫ Meedoen op Telefoon 2 (Zwart)</div>
+                    <div style="font-size:0.88rem; font-weight:800; color:#636e72;">Typ de 4-letter code die op Telefoon 1 (of de TV) staat:</div>
+                    <input id="pvp2-code-input" class="pvp2-code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters">
+                    <div class="pvp2-status-pill" id="pvp2-guest-status">Klaar om te verbinden!</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:100%;">
+                        <button type="button" class="big-cta purple" id="btn-pvp2-connect" style="max-width:300px; min-height:56px; font-size:1.2rem;">🔗 VERBINDEN!</button>
+                    </div>
+                    <button type="button" class="nav-pill" id="btn-pvp2-guest-back">← Andere rol</button>
+                </div>
             </div>
 
             <div class="rules-strip">
@@ -1323,17 +1564,55 @@
         };
 
         // ============================================================
-        // 3. SPELSTATUS
+        // 3. SPELSTATUS & 2-TELEFOON VERBINDING (PEERJS)
         // ============================================================
-        let gameMode = 'ai'; // 'ai' | 'pvp'
+        const PEER_PREFIX = 'lerendammen-v1-';
+        const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        let gameMode = 'ai'; // 'ai' | 'pvp' | 'pvp2'
         let maxUnlockedLevel = getSavedMaxLevel();
         let currentLevel = Math.min(maxUnlockedLevel, 10);
         let autoHintEnabled = loadStorage('dammenAutoHint', true);
+
+        // 2-Telefoon PeerJS status
+        let peer = null;
+        let conn = null;
+        let netRole = null; // 'host' (Wit) | 'guest' (Zwart) | null
+        let myColor = WHITE;
+        let roomCode = '';
+        let netConnected = false;
+        let hostIdRetried = false;
 
         let board = [];
         let currentPlayer = WHITE;
         let gameActive = false;
         let isAIAnimating = false;
+
+        function isBoardFlipped() {
+            return gameMode === 'pvp2' && netRole === 'guest';
+        }
+
+        function cleanupPeer() {
+            try { if (conn) conn.close(); } catch (e) { }
+            try { if (peer) peer.destroy(); } catch (e) { }
+            conn = null;
+            peer = null;
+            netConnected = false;
+        }
+
+        function makeRoomCode() {
+            let s = '';
+            for (let i = 0; i < 4; i++) {
+                s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+            }
+            return s;
+        }
+
+        function sendNetMsg(obj) {
+            if (conn && conn.open) {
+                try { conn.send(obj); } catch (e) { }
+            }
+        }
 
         // Alle legale beurt-acties voor currentPlayer (reeds gefilterd op meerslag gaat voor!)
         let legalActions = [];
@@ -1752,6 +2031,7 @@
         function isHumanTurn() {
             if (!gameActive || isAIAnimating) return false;
             if (gameMode === 'pvp') return true;
+            if (gameMode === 'pvp2') return netConnected && currentPlayer === myColor;
             return currentPlayer === WHITE;
         }
 
@@ -1760,7 +2040,7 @@
         }
 
         function getValidNextStepsForSelected() {
-            if (!selectedPiece) return [];
+            if (!selectedPiece || !isHumanTurn()) return [];
             const pool = getCurrentAllowedActions();
             const map = new Map();
             for (const act of pool) {
@@ -1834,6 +2114,36 @@
 
         function executeHumanStep(step) {
             const from = { ...selectedPiece };
+            if (gameMode === 'pvp2') {
+                sendNetMsg({
+                    type: 'step',
+                    from,
+                    to: { ...step.to },
+                    jumped: step.jumped ? { ...step.jumped } : null
+                });
+            }
+            applyStep(from, step);
+        }
+
+        function handleRemoteStep(msg) {
+            if (gameMode !== 'pvp2' || !gameActive || currentPlayer === myColor) return;
+            if (!msg.from || !msg.to) return;
+            const pool = getCurrentAllowedActions();
+            const matchedAction = pool.find(a =>
+                a.from.r === msg.from.r &&
+                a.from.c === msg.from.c &&
+                a.steps[0].to.r === msg.to.r &&
+                a.steps[0].to.c === msg.to.c &&
+                ((!a.steps[0].jumped && !msg.jumped) ||
+                    (a.steps[0].jumped && msg.jumped &&
+                        a.steps[0].jumped.r === msg.jumped.r &&
+                        a.steps[0].jumped.c === msg.jumped.c))
+            );
+            if (!matchedAction) return;
+            applyStep({ ...msg.from }, matchedAction.steps[0]);
+        }
+
+        function applyStep(from, step) {
             const pool = getCurrentAllowedActions();
 
             // Filter acties die precies met deze stap beginnen
@@ -1986,7 +2296,7 @@
                 endSub.textContent = 'Remise — jullie waren even sterk!';
                 endTip.textContent = 'Na 25 zetten met alleen dammen zonder slaan is het gelijkspel.';
                 btnPrimary.textContent = '🔄 Nieuw potje';
-                btnPrimary.onclick = () => startGame();
+                btnPrimary.onclick = () => requestRestartGame();
                 btnSecondary.style.display = 'none';
             } else if (gameMode === 'pvp') {
                 SoundFX.win();
@@ -2000,6 +2310,29 @@
                     : '⚫ Zwart is de damkampioen van dit potje!';
                 btnPrimary.textContent = '🔄 Nog een potje samen!';
                 btnPrimary.onclick = () => startGame();
+                btnSecondary.style.display = 'none';
+            } else if (gameMode === 'pvp2') {
+                const iWon = (outcome === 'white_wins' && myColor === WHITE) || (outcome === 'black_wins' && myColor === BLACK);
+                if (iWon) {
+                    SoundFX.win();
+                    startFireworks();
+                    endEmoji.textContent = '🏆';
+                    endTitle.textContent = 'GEWONNEN!';
+                    endSub.textContent = 'Wat een spannend potje op 2 telefoons!';
+                    endTip.textContent = myColor === WHITE
+                        ? '⚪ Jij (Wit) bent de damkampioen van dit potje!'
+                        : '⚫ Jij (Zwart) bent de damkampioen van dit potje!';
+                } else {
+                    SoundFX.lose();
+                    endEmoji.textContent = '💪';
+                    endTitle.textContent = 'Goed gespeeld!';
+                    endSub.textContent = outcome === 'white_wins'
+                        ? '⚪ Wit (Telefoon 1) won dit potje!'
+                        : '⚫ Zwart (Telefoon 2) won dit potje!';
+                    endTip.textContent = ENCOURAGING_TIPS[Math.floor(Math.random() * ENCOURAGING_TIPS.length)];
+                }
+                btnPrimary.textContent = '🔄 Nog een potje samen!';
+                btnPrimary.onclick = () => requestRestartGame();
                 btnSecondary.style.display = 'none';
             } else if (outcome === 'white_wins') {
                 SoundFX.win();
@@ -2054,7 +2387,18 @@
 
             endTimer = setTimeout(() => {
                 document.getElementById('end-overlay').classList.remove('hidden');
-            }, outcome === 'white_wins' || gameMode === 'pvp' ? 900 : 500);
+            }, outcome === 'white_wins' || gameMode === 'pvp' || gameMode === 'pvp2' ? 900 : 500);
+        }
+
+        function requestRestartGame() {
+            if (gameMode === 'pvp2') {
+                if (!netConnected) {
+                    openStartMenu();
+                    return;
+                }
+                sendNetMsg({ type: 'restartGame' });
+            }
+            startGame();
         }
 
         // ============================================================
@@ -2084,9 +2428,13 @@
             }
 
             const pendingCapSet = new Set(pendingCaptured.map(p => `${p.r},${p.c}`));
+            const flipped = isBoardFlipped();
+            const canSelectShow = isHumanTurn();
 
-            for (let r = 0; r < BOARD_SIZE; r++) {
-                for (let c = 0; c < BOARD_SIZE; c++) {
+            for (let vr = 0; vr < BOARD_SIZE; vr++) {
+                for (let vc = 0; vc < BOARD_SIZE; vc++) {
+                    const r = flipped ? BOARD_SIZE - 1 - vr : vr;
+                    const c = flipped ? BOARD_SIZE - 1 - vc : vc;
                     const cell = document.createElement('div');
                     const isDark = (r + c) % 2 === 1;
                     cell.className = `cell ${isDark ? 'dark-cell' : 'light-cell'}`;
@@ -2143,7 +2491,7 @@
                             piece.appendChild(crown);
                         }
 
-                        if (selectedPiece && selectedPiece.r === r && selectedPiece.c === c) {
+                        if (canSelectShow && selectedPiece && selectedPiece.r === r && selectedPiece.c === c) {
                             piece.classList.add('selected');
                         } else if (forcedStarts.has(`${r},${c}`)) {
                             piece.classList.add('forced-capture');
@@ -2182,6 +2530,12 @@
                 name.textContent = 'Wit vs. Zwart';
                 labelWhite.textContent = 'Speler 1';
                 labelBlack.textContent = 'Speler 2';
+            } else if (gameMode === 'pvp2') {
+                avatar.textContent = '📱';
+                kicker.textContent = roomCode ? `2 Telefoons · Kamer ${roomCode}` : '2 Telefoons';
+                name.textContent = myColor === WHITE ? 'Jij bent Wit ⚪' : 'Jij bent Zwart ⚫';
+                labelWhite.textContent = myColor === WHITE ? 'Jij (Wit)' : 'Telefoon 1';
+                labelBlack.textContent = myColor === BLACK ? 'Jij (Zwart)' : 'Telefoon 2';
             } else {
                 const cfg = LEVELS[currentLevel - 1];
                 avatar.textContent = cfg.emoji;
@@ -2226,9 +2580,30 @@
                 return;
             }
 
+            if (gameMode === 'pvp2') {
+                if (!netConnected) {
+                    card.classList.add('state-capture');
+                    title.textContent = '⚠️ Verbinding verbroken';
+                    sub.textContent = 'Ga naar Menu om opnieuw met elkaar te verbinden.';
+                    return;
+                }
+                if (currentPlayer !== myColor) {
+                    card.classList.add('state-ai');
+                    const oppLabel = currentPlayer === WHITE ? '⚪ Wit' : '⚫ Zwart';
+                    if (isMultiJumping) {
+                        title.textContent = '🔥 Tegenstander slaat door…';
+                        sub.textContent = `Even kijken hoe ${oppLabel} verder slaat!`;
+                    } else {
+                        title.textContent = `⏳ ${oppLabel} is aan zet…`;
+                        sub.textContent = 'Even wachten op de andere telefoon.';
+                    }
+                    return;
+                }
+            }
+
             const who = gameMode === 'pvp'
                 ? (currentPlayer === WHITE ? '⚪ Wit' : '⚫ Zwart')
-                : '⚪ Jij';
+                : (gameMode === 'pvp2' && myColor === BLACK ? '⚫ Jij' : '⚪ Jij');
 
             if (isMultiJumping) {
                 card.classList.add('state-capture');
@@ -2253,8 +2628,13 @@
                 card.classList.add('state-black-turn');
                 title.textContent = '⚫ Zwart is aan zet!';
                 sub.textContent = 'Tik op een zwarte steen om te zetten.';
+            } else if (gameMode === 'pvp2' && myColor === BLACK) {
+                card.classList.add('state-black-turn');
+                title.textContent = '⚫ Jij bent aan zet!';
+                sub.textContent = 'Tik op een zwarte steen om te zetten.';
             } else {
-                title.textContent = `${who} ${who === '⚪ Jij' ? 'bent' : 'is'} aan zet!`;
+                const isYou = who === '⚪ Jij' || who === '⚫ Jij';
+                title.textContent = `${who} ${isYou ? 'bent' : 'is'} aan zet!`;
                 sub.textContent = 'Tik op een steen om je zetten te zien.';
             }
         }
@@ -2357,14 +2737,206 @@
             });
         }
 
+        // ============================================================
+        // 9B. 2-TELEFOON MULTIPLAYER LOBBY & PEERJS SYNC
+        // ============================================================
+        function setPvp2View(view) {
+            document.getElementById('pvp2-view-choice').style.display = view === 'choice' ? 'block' : 'none';
+            document.getElementById('pvp2-view-host').style.display = view === 'host' ? 'block' : 'none';
+            document.getElementById('pvp2-view-guest').style.display = view === 'guest' ? 'flex' : 'none';
+        }
+
+        function setPillStatus(id, text, state = '') {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.className = 'pvp2-status-pill' + (state ? ' ' + state : '');
+            el.textContent = text;
+        }
+
+        function openPvp2HostLobby() {
+            cleanupPeer();
+            netRole = 'host';
+            myColor = WHITE;
+            hostIdRetried = false;
+            setPvp2View('host');
+            initHostPeer();
+        }
+
+        function initHostPeer() {
+            cleanupPeer();
+            roomCode = makeRoomCode();
+            document.getElementById('pvp2-room-code').textContent = roomCode;
+            const startBtn = document.getElementById('btn-pvp2-start');
+            startBtn.disabled = true;
+            startBtn.textContent = '▶ START POTJE (wacht op speler 2)';
+            setPillStatus('pvp2-host-status', '⏳ Verbinden met kamerserver…');
+
+            const joinUrl = `${window.location.href.split('?')[0]}?join=${roomCode}`;
+            const qrBox = document.getElementById('pvp2-qr-container');
+            qrBox.innerHTML = '';
+            try {
+                if (window.qrcode) {
+                    const qr = window.qrcode(0, 'M');
+                    qr.addData(joinUrl);
+                    qr.make();
+                    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2 });
+                }
+            } catch (e) { }
+
+            if (typeof Peer === 'undefined') {
+                setPillStatus('pvp2-host-status', '⚠️ Offline — kies "2 Spelers (1 scherm)" voor zonder internet.', 'error');
+                return;
+            }
+
+            peer = new Peer(PEER_PREFIX + roomCode, { debug: 0 });
+            peer.on('open', () => {
+                setPillStatus('pvp2-host-status', `⏳ Wachten op Telefoon 2 (code ${roomCode})…`);
+            });
+            peer.on('connection', (c) => {
+                if (conn && conn.open) {
+                    try { conn.close(); } catch (e) { }
+                }
+                conn = c;
+                c.on('open', () => {
+                    netConnected = true;
+                    SoundFX.king();
+                    setPillStatus('pvp2-host-status', '✅ Telefoon 2 (Zwart) is verbonden!', 'connected');
+                    startBtn.disabled = false;
+                    startBtn.textContent = '▶ START POTJE (2 TELEFOONS)!';
+                    sendNetMsg({ type: 'lobbyReady', roomCode });
+                });
+                c.on('data', handleNetMessage);
+                c.on('close', handlePeerDisconnected);
+            });
+            peer.on('error', (err) => {
+                if (err && err.type === 'unavailable-id' && !hostIdRetried) {
+                    hostIdRetried = true;
+                    initHostPeer();
+                    return;
+                }
+                setPillStatus('pvp2-host-status', '⚠️ Netwerk-storing — tik op "Nieuwe code" of speel op 1 scherm.', 'error');
+            });
+        }
+
+        function openPvp2GuestLobby(prefillCode = '') {
+            cleanupPeer();
+            netRole = 'guest';
+            myColor = BLACK;
+            setPvp2View('guest');
+            const input = document.getElementById('pvp2-code-input');
+            input.value = prefillCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+            const btn = document.getElementById('btn-pvp2-connect');
+            btn.disabled = false;
+            btn.textContent = '🔗 VERBINDEN!';
+            setPillStatus('pvp2-guest-status', 'Klaar om te verbinden!');
+            if (input.value.length === 4) {
+                setTimeout(() => connectAsGuest(true), 250);
+            }
+        }
+
+        function connectAsGuest(fromAuto = false) {
+            const input = document.getElementById('pvp2-code-input');
+            const code = input.value.trim().toUpperCase();
+            if (code.length !== 4) {
+                setPillStatus('pvp2-guest-status', '⚠️ Vul alle 4 tekens van Telefoon 1 in!', 'error');
+                return;
+            }
+            if (typeof Peer === 'undefined') {
+                setPillStatus('pvp2-guest-status', '⚠️ Geen internetverbinding voor 2 telefoons.', 'error');
+                return;
+            }
+            if (!fromAuto) {
+                SoundFX.ensureCtx();
+                requestFullscreenSafely();
+            }
+            cleanupPeer();
+            roomCode = code;
+            const btn = document.getElementById('btn-pvp2-connect');
+            btn.disabled = true;
+            btn.textContent = '⏳ Verbinden…';
+            setPillStatus('pvp2-guest-status', `⏳ Verbinden met kamer ${code}…`);
+
+            peer = new Peer(undefined, { debug: 0 });
+            peer.on('open', () => {
+                conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+                conn.on('open', () => {
+                    netConnected = true;
+                    SoundFX.king();
+                    setPillStatus('pvp2-guest-status', '✅ Verbonden! Wachten tot Telefoon 1 op START tikt…', 'connected');
+                    btn.disabled = true;
+                    btn.textContent = '✅ Verbonden (wachten op start)';
+                });
+                conn.on('data', handleNetMessage);
+                conn.on('close', handlePeerDisconnected);
+            });
+            peer.on('error', () => {
+                setPillStatus('pvp2-guest-status', '⚠️ Kamer niet gevonden — controleer de 4-letter code!', 'error');
+                btn.disabled = false;
+                btn.textContent = '🔗 VERBINDEN!';
+            });
+        }
+
+        function handlePeerDisconnected() {
+            netConnected = false;
+            if (gameMode !== 'pvp2') return;
+            if (gameActive) {
+                renderBoard();
+                updateStatusBanner();
+                return;
+            }
+            if (netRole === 'host') {
+                setPillStatus('pvp2-host-status', '⚠️ Telefoon 2 verbroken — scan opnieuw of maak een nieuwe code.', 'error');
+                const startBtn = document.getElementById('btn-pvp2-start');
+                startBtn.disabled = true;
+                startBtn.textContent = '▶ START POTJE (wacht op speler 2)';
+            } else if (netRole === 'guest') {
+                setPillStatus('pvp2-guest-status', '⚠️ Verbinding gestopt — klik nog eens op Verbinden.', 'error');
+                const btn = document.getElementById('btn-pvp2-connect');
+                btn.disabled = false;
+                btn.textContent = '🔗 VERBINDEN!';
+            }
+        }
+
+        function handleNetMessage(msg) {
+            if (!msg || !msg.type) return;
+            if (msg.type === 'lobbyReady') {
+                if (msg.roomCode) roomCode = msg.roomCode;
+                setPillStatus('pvp2-guest-status', '✅ Verbonden met Telefoon 1 (Wit)! Wachten tot het potje start…', 'connected');
+            } else if (msg.type === 'startGame' || msg.type === 'restartGame') {
+                SoundFX.king();
+                startGame();
+                setTimeout(fitBoardSize, 60);
+            } else if (msg.type === 'step') {
+                handleRemoteStep(msg);
+            } else if (msg.type === 'leaveGame') {
+                netConnected = false;
+                if (gameActive) {
+                    renderBoard();
+                    const card = document.getElementById('status-card');
+                    card.className = 'hud-card state-capture';
+                    document.getElementById('status-title').textContent = '👋 Andere speler gestopt';
+                    document.getElementById('status-sub').textContent = 'Ga naar Menu om een nieuw potje te starten.';
+                }
+            }
+        }
+
         function updateMenuModeUI() {
             document.getElementById('tab-ai').classList.toggle('active', gameMode === 'ai');
             document.getElementById('tab-pvp').classList.toggle('active', gameMode === 'pvp');
+            document.getElementById('tab-pvp2').classList.toggle('active', gameMode === 'pvp2');
             document.getElementById('level-picker-section').style.display = gameMode === 'ai' ? 'flex' : 'none';
             document.getElementById('pvp-info-box').style.display = gameMode === 'pvp' ? 'block' : 'none';
+            document.getElementById('pvp2-lobby-box').style.display = gameMode === 'pvp2' ? 'flex' : 'none';
+            document.getElementById('btn-start-play').style.display = gameMode === 'pvp2' ? 'none' : 'block';
         }
 
-        function openStartMenu() {
+        function openStartMenu(keepPeer = false) {
+            if (!keepPeer && gameMode === 'pvp2') {
+                if (conn && conn.open) sendNetMsg({ type: 'leaveGame' });
+                cleanupPeer();
+                netRole = null;
+                setPvp2View('choice');
+            }
             clearAllTimers();
             stopFireworks();
             gameActive = false;
@@ -2511,14 +3083,77 @@
         // ============================================================
         document.getElementById('tab-ai').addEventListener('click', () => {
             SoundFX.select();
+            if (gameMode === 'pvp2') { cleanupPeer(); netRole = null; setPvp2View('choice'); }
             gameMode = 'ai';
             updateMenuModeUI();
         });
 
         document.getElementById('tab-pvp').addEventListener('click', () => {
             SoundFX.select();
+            if (gameMode === 'pvp2') { cleanupPeer(); netRole = null; setPvp2View('choice'); }
             gameMode = 'pvp';
             updateMenuModeUI();
+        });
+
+        document.getElementById('tab-pvp2').addEventListener('click', () => {
+            SoundFX.select();
+            gameMode = 'pvp2';
+            if (!peer) setPvp2View('choice');
+            updateMenuModeUI();
+        });
+
+        document.getElementById('btn-pvp2-host').addEventListener('click', () => {
+            SoundFX.ensureCtx();
+            SoundFX.select();
+            openPvp2HostLobby();
+        });
+
+        document.getElementById('btn-pvp2-guest').addEventListener('click', () => {
+            SoundFX.ensureCtx();
+            SoundFX.select();
+            openPvp2GuestLobby('');
+        });
+
+        document.getElementById('btn-pvp2-host-back').addEventListener('click', () => {
+            SoundFX.select();
+            cleanupPeer();
+            netRole = null;
+            setPvp2View('choice');
+        });
+
+        document.getElementById('btn-pvp2-new-code').addEventListener('click', () => {
+            SoundFX.select();
+            hostIdRetried = false;
+            initHostPeer();
+        });
+
+        document.getElementById('btn-pvp2-start').addEventListener('click', () => {
+            if (!netConnected) return;
+            SoundFX.ensureCtx();
+            SoundFX.king();
+            requestFullscreenSafely();
+            sendNetMsg({ type: 'startGame' });
+            startGame();
+            setTimeout(fitBoardSize, 60);
+        });
+
+        document.getElementById('btn-pvp2-connect').addEventListener('click', () => {
+            connectAsGuest(false);
+        });
+
+        document.getElementById('pvp2-code-input').addEventListener('input', (e) => {
+            e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        });
+
+        document.getElementById('pvp2-code-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') connectAsGuest(false);
+        });
+
+        document.getElementById('btn-pvp2-guest-back').addEventListener('click', () => {
+            SoundFX.select();
+            cleanupPeer();
+            netRole = null;
+            setPvp2View('choice');
         });
 
         document.getElementById('btn-start-play').addEventListener('click', () => {
@@ -2554,7 +3189,7 @@
             restartConfirmTimer = null;
             btn.textContent = '🔄 Opnieuw';
             SoundFX.select();
-            startGame();
+            requestRestartGame();
         });
 
         document.getElementById('btn-menu').addEventListener('click', () => {
@@ -2562,7 +3197,9 @@
             clearTimeout(hintTimer);
             document.getElementById('pause-subtitle').textContent = gameMode === 'pvp'
                 ? 'Samen op 1 scherm · Wit vs. Zwart'
-                : `Niveau ${currentLevel} · ${LEVELS[currentLevel - 1].emoji} ${LEVELS[currentLevel - 1].name}`;
+                : gameMode === 'pvp2'
+                    ? `2 Telefoons · Kamer ${roomCode || '----'} · ${myColor === WHITE ? 'Jij speelt Wit' : 'Jij speelt Zwart'}`
+                    : `Niveau ${currentLevel} · ${LEVELS[currentLevel - 1].emoji} ${LEVELS[currentLevel - 1].name}`;
             document.getElementById('pause-overlay').classList.remove('hidden');
             updateFsButtons();
         });
@@ -2575,7 +3212,7 @@
 
         document.getElementById('btn-pause-restart').addEventListener('click', () => {
             SoundFX.select();
-            startGame();
+            requestRestartGame();
         });
 
         document.getElementById('btn-back-to-menu').addEventListener('click', () => {
@@ -2674,6 +3311,19 @@
         openStartMenu();
         fitBoardSize();
         requestAnimationFrame(fitBoardSize);
+
+        // Auto-join via QR-code (?join=ABCD)
+        window.addEventListener('beforeunload', cleanupPeer);
+
+        (function checkAutoJoin() {
+            const params = new URLSearchParams(window.location.search);
+            const joinCode = params.get('join');
+            if (joinCode) {
+                gameMode = 'pvp2';
+                updateMenuModeUI();
+                openPvp2GuestLobby(joinCode.slice(0, 4));
+            }
+        })();
     </script>
 </body>
 

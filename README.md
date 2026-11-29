@@ -21,7 +21,7 @@ Open [`index.html`](index.html) om naar het keuzescherm met twee kanten te gaan:
 - **[Woord-Detective: Kraak de Kluis!](woord-detective.html)** 🕵️🔐  
   Kraak de 3 kluizen van Karel de Knoeier met de spoor-scanner én de laser-koppelkluis (3 woorden tegelijk koppelen aan hun exacte omschrijving).
 - **[Leren Dammen!](leren-dammen.html)** 👑♟️  
-  Nederlands dammen op het 10×10 bord met echte **lange dam**, verplicht slaan en meerslag gaat voor. Speel tegen 10 vrolijke dier-tegenstanders (*Slaperige Schildpad* t/m *Dam-Grootmeester*) of gezellig samen met 2 spelers op 1 scherm.
+  Nederlands dammen op het 10×10 bord met echte **lange dam**, verplicht slaan en meerslag gaat voor. Speel tegen 10 vrolijke dier-tegenstanders (*Slaperige Schildpad* t/m *Dam-Grootmeester*), samen met 2 spelers op 1 scherm, of op **2 telefoons** via QR-code / 4-letter code (met automatisch gedraaid bord voor Zwart).
 
 ### 🦄 3 jaar (rechts)
 - **[Kleuren Mandjes](kleuren-mandjes.html)** 🧺🌈  
