@@ -1,0 +1,4273 @@
+<!DOCTYPE html>
+<html lang="nl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Leren Schaken!</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#14213d">
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23233b6e'/><circle cx='50' cy='50' r='36' fill='%23fff6df' stroke='%23f9ca24' stroke-width='6'/><text x='50' y='67' text-anchor='middle' font-size='48'>♞</text></svg>">
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;800;900&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            background: #0d162a;
+            font-family: 'Nunito', 'Trebuchet MS', system-ui, -apple-system, sans-serif;
+            color: #fff;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 16:9 TV & Chromecast speelveld (vult op telefoon volledig rand-tot-rand) */
+        #game-stage {
+            position: relative;
+            width: 100vw;
+            height: 56.25vw;
+            max-height: 100vh;
+            max-height: 100dvh;
+            max-width: 177.78vh;
+            max-width: 177.78dvh;
+            background: radial-gradient(circle at 32% 24%, #27447a 0%, #16284c 56%, #0c172e 100%);
+            box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+            overflow: hidden;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            gap: clamp(10px, 2vw, 28px);
+            padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+        }
+
+        :fullscreen #game-stage {
+            border-radius: 0;
+            box-shadow: none;
+        }
+
+        /* Op kleine telefoons (landschap & portret) rand-tot-rand zonder zwarte balken */
+        @media (max-height: 540px) and (orientation: landscape) {
+            #game-stage {
+                width: 100vw;
+                height: 100dvh;
+                max-width: 100vw;
+                max-height: 100dvh;
+                border-radius: 0;
+                gap: 10px;
+                padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+            }
+        }
+
+        @media (orientation: portrait) {
+            #game-stage {
+                width: 100vw;
+                height: 100dvh;
+                max-width: 100vw;
+                max-height: 100dvh;
+                border-radius: 0;
+                flex-direction: column;
+                justify-content: space-evenly;
+                gap: 10px;
+                padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+            }
+        }
+
+        /* ====== BORD-CONTAINER ====== */
+        #board-area {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            position: relative;
+        }
+
+        #board-frame {
+            padding: clamp(6px, 1.1vmin, 12px);
+            background: linear-gradient(145deg, #744425 0%, #4a2813 100%);
+            border-radius: clamp(10px, 1.8vmin, 18px);
+            box-shadow:
+                0 12px 30px rgba(0, 0, 0, 0.55),
+                inset 0 2px 3px rgba(255, 224, 178, 0.25),
+                0 0 0 3px #9c6238;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #board {
+            --board-px: 480px;
+            width: var(--board-px);
+            height: var(--board-px);
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            border: 3px solid #381d0b;
+            border-radius: 4px;
+            overflow: hidden;
+            background-color: #f0d9b5;
+            touch-action: none;
+            position: relative;
+        }
+
+        .cell {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            cursor: pointer;
+        }
+
+        .light-cell {
+            background-color: #f0d9b5;
+        }
+
+        .dark-cell {
+            background-color: #b58863;
+        }
+
+        /* Coördinaat-labels op de randvakjes (handig voor ouders & TV) */
+        .coord-rank,
+        .coord-file {
+            position: absolute;
+            font-size: clamp(9px, 1.45vmin, 13px);
+            font-weight: 900;
+            line-height: 1;
+            pointer-events: none;
+            z-index: 1;
+            opacity: 0.78;
+        }
+
+        .coord-rank {
+            top: 2px;
+            left: 3px;
+        }
+
+        .coord-file {
+            bottom: 2px;
+            right: 3px;
+        }
+
+        .light-cell .coord-rank,
+        .light-cell .coord-file {
+            color: #9c6f4b;
+        }
+
+        .dark-cell .coord-rank,
+        .dark-cell .coord-file {
+            color: #f4e2c6;
+        }
+
+        /* Laatste zet markering */
+        .cell.last-move-from.light-cell {
+            background-color: #e9dc88;
+        }
+
+        .cell.last-move-from.dark-cell {
+            background-color: #c2ae4e;
+        }
+
+        .cell.last-move-to.light-cell {
+            background-color: #f5e57e;
+        }
+
+        .cell.last-move-to.dark-cell {
+            background-color: #cfb948;
+        }
+
+        /* Geselecteerd vakje */
+        .cell.selected-cell {
+            background-color: #f7dc6f !important;
+            box-shadow: inset 0 0 0 4px #f39c12 !important;
+        }
+
+        /* Koning staat schaak! */
+        .cell.in-check {
+            background: radial-gradient(circle, #ff6b6b 0%, #d63031 72%, #8e1b1b 100%) !important;
+            box-shadow: inset 0 0 0 3px #ffeaa7 !important;
+            animation: checkPulse 1s ease-in-out infinite;
+        }
+
+        /* Geldige doelvakjes (groene stip voor gewone zet, opvallende ring voor slaan, kroon-gloed voor rokade) */
+        .cell.valid-dest {
+            cursor: pointer;
+        }
+
+        .cell.valid-dest:not(.is-capture-dest):not(.is-castle-dest)::before {
+            content: "";
+            width: 34%;
+            height: 34%;
+            border-radius: 50%;
+            background: rgba(34, 177, 96, 0.88);
+            border: 2px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 10px rgba(46, 204, 113, 0.9), 0 2px 4px rgba(0, 0, 0, 0.3);
+            animation: destPulse 1.15s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 4;
+        }
+
+        .cell.valid-dest.is-capture-dest {
+            box-shadow: inset 0 0 0 5px #ff4757;
+            background-color: rgba(255, 99, 72, 0.42);
+        }
+
+        .cell.valid-dest.is-capture-dest::before {
+            content: "";
+            position: absolute;
+            inset: 7%;
+            border-radius: 50%;
+            border: 4px solid #ffe066;
+            box-shadow: 0 0 14px rgba(255, 224, 102, 0.95);
+            animation: destPulse 1s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 4;
+        }
+
+        .cell.valid-dest.is-castle-dest {
+            box-shadow: inset 0 0 0 4px #48dbfb;
+            background-color: rgba(72, 219, 251, 0.34);
+        }
+
+        .cell.valid-dest.is-castle-dest::before {
+            content: "🏰";
+            font-size: clamp(14px, 3vmin, 26px);
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+            animation: destPulse 1.05s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 4;
+        }
+
+        /* Zachte tip-puls */
+        .cell.hint-source {
+            box-shadow: inset 0 0 0 2.5px rgba(84, 160, 255, 0.85) !important;
+            animation: hintGlow 1.3s ease-in-out infinite;
+        }
+
+        .cell.hint-dest {
+            box-shadow: inset 0 0 0 4px #00d2d3 !important;
+            background-color: rgba(0, 210, 211, 0.34) !important;
+        }
+
+        /* ====== SCHAAKSTUKKEN (HOOG-CONTRAST INLINE SVG) ====== */
+        .piece {
+            width: 88%;
+            height: 88%;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.14s ease, filter 0.14s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            z-index: 3;
+            pointer-events: none;
+        }
+
+        .piece svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            overflow: visible;
+            filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.42));
+        }
+
+        .piece.selected {
+            transform: scale(1.13) translateY(-3px);
+            filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55));
+            z-index: 12;
+        }
+
+        .piece.shake {
+            animation: gentleShake 0.35s ease;
+        }
+
+        @keyframes destPulse {
+            0%, 100% { transform: scale(0.92); opacity: 0.92; }
+            50% { transform: scale(1.1); opacity: 1; }
+        }
+
+        @keyframes checkPulse {
+            0%, 100% { box-shadow: inset 0 0 0 3px #ffeaa7, inset 0 0 12px rgba(255, 234, 167, 0.5); }
+            50% { box-shadow: inset 0 0 0 5px #ffffff, inset 0 0 22px rgba(255, 255, 255, 0.85); }
+        }
+
+        @keyframes hintGlow {
+            0%, 100% { box-shadow: inset 0 0 0 2px rgba(84, 160, 255, 0.65); }
+            50% { box-shadow: inset 0 0 0 3.5px rgba(116, 185, 255, 0.95); }
+        }
+
+        @keyframes gentleShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        /* ====== ZIJPANEEL / HUD ====== */
+        #hud-panel {
+            flex: 1 1 260px;
+            max-width: 390px;
+            min-width: 225px;
+            height: 100%;
+            max-height: 660px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: clamp(8px, 1.3vh, 14px);
+            padding: clamp(6px, 1vh, 12px) 0;
+        }
+
+        .hud-card {
+            background: rgba(11, 21, 44, 0.82);
+            border: 3px solid rgba(255, 255, 255, 0.18);
+            border-radius: 20px;
+            padding: clamp(8px, 1.3vh, 14px) clamp(10px, 1.5vw, 16px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+        }
+
+        .opponent-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-color: #f9ca24;
+        }
+
+        .opponent-avatar {
+            width: clamp(40px, 6.2vh, 56px);
+            height: clamp(40px, 6.2vh, 56px);
+            border-radius: 16px;
+            background: linear-gradient(135deg, #f9ca24, #f0932b);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(1.5rem, 3.4vh, 2.2rem);
+            flex-shrink: 0;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+        }
+
+        .opponent-meta {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .opponent-kicker {
+            font-size: clamp(0.7rem, 1.3vh, 0.85rem);
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #f9ca24;
+        }
+
+        .opponent-name {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.05rem, 2.2vh, 1.45rem);
+            line-height: 1.15;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Status / Beurt-kaart (vanaf de bank op TV supergoed leesbaar!) */
+        #status-card {
+            border-color: #2ecc71;
+            background: linear-gradient(160deg, rgba(22, 82, 62, 0.94), rgba(11, 42, 34, 0.96));
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            transition: border-color 0.2s, background 0.2s;
+        }
+
+        #status-card.state-check {
+            border-color: #ff6b6b;
+            background: linear-gradient(160deg, rgba(162, 34, 34, 0.95), rgba(92, 16, 16, 0.97));
+        }
+
+        #status-card.state-ai {
+            border-color: #74b9ff;
+            background: linear-gradient(160deg, rgba(24, 62, 108, 0.94), rgba(14, 34, 64, 0.96));
+        }
+
+        #status-card.state-black-turn {
+            border-color: #a29bfe;
+            background: linear-gradient(160deg, rgba(52, 46, 98, 0.94), rgba(26, 24, 56, 0.96));
+        }
+
+        #status-title {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.02rem, 2.4vh, 1.52rem);
+            line-height: 1.15;
+            margin: 0;
+        }
+
+        #status-sub {
+            font-size: clamp(0.78rem, 1.55vh, 0.98rem);
+            font-weight: 800;
+            color: rgba(255, 255, 255, 0.92);
+            margin: 0;
+            line-height: 1.25;
+        }
+
+        /* Stukken & Punten-teller */
+        .score-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .score-pill {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: clamp(6px, 1vh, 10px) 8px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.16);
+            font-weight: 900;
+            font-size: clamp(0.86rem, 1.7vh, 1.1rem);
+        }
+
+        .score-pill.active-turn {
+            border-color: #ffd32a;
+            background: rgba(255, 211, 42, 0.18);
+            box-shadow: 0 0 12px rgba(255, 211, 42, 0.35);
+        }
+
+        .mini-badge {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+            line-height: 1;
+        }
+
+        .mini-badge.white {
+            background: radial-gradient(circle at 30% 30%, #fff, #e3d2b0);
+            border: 2px solid #b89c6b;
+            color: #2d2013;
+        }
+
+        .mini-badge.black {
+            background: radial-gradient(circle at 30% 30%, #57606f, #171b22);
+            border: 2px solid #8a95a5;
+            color: #fff;
+        }
+
+        .score-nums {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.1;
+            text-align: left;
+            min-width: 0;
+        }
+
+        .score-label {
+            font-size: clamp(0.64rem, 1.1vh, 0.76rem);
+            color: rgba(255, 255, 255, 0.76);
+            text-transform: uppercase;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .score-val {
+            font-size: clamp(0.92rem, 1.9vh, 1.2rem);
+            color: #fff;
+            white-space: nowrap;
+        }
+
+        .captured-strip {
+            margin-top: 7px;
+            padding-top: 6px;
+            border-top: 1px dashed rgba(255, 255, 255, 0.18);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            font-size: clamp(0.74rem, 1.35vh, 0.88rem);
+            font-weight: 800;
+            color: rgba(255, 255, 255, 0.85);
+            min-height: 22px;
+        }
+
+        .captured-list {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            letter-spacing: 0.5px;
+        }
+
+        .captured-list.right {
+            text-align: right;
+        }
+
+        /* Actieknoppen */
+        .action-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .hud-btn {
+            min-height: clamp(44px, 7vh, 60px);
+            border: none;
+            border-radius: 16px;
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(0.84rem, 1.7vh, 1.1rem);
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 6px 10px;
+            transition: transform 0.1s, filter 0.15s;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.32);
+            touch-action: none;
+        }
+
+        .hud-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.32);
+        }
+
+        .btn-hint {
+            background: linear-gradient(180deg, #3498db, #2176b5);
+            border: 2px solid #74b9ff;
+        }
+
+        .btn-sound {
+            background: linear-gradient(180deg, #6c5ce7, #4c3ec4);
+            border: 2px solid #a29bfe;
+        }
+
+        .btn-restart {
+            background: linear-gradient(180deg, #f39c12, #d37c07);
+            border: 2px solid #ffd32a;
+        }
+
+        .btn-menu {
+            background: linear-gradient(180deg, #2ecc71, #209e54);
+            border: 2px solid #7bed9f;
+        }
+
+        /* Portrait aanpassingen voor HUD */
+        @media (orientation: portrait) {
+            #hud-panel {
+                flex: 0 0 auto;
+                width: 100%;
+                max-width: 560px;
+                min-width: 0;
+                height: auto;
+                max-height: none;
+                padding: 0;
+                gap: 7px;
+            }
+
+            .opponent-bar {
+                padding: 8px 10px;
+                border-radius: 16px;
+            }
+
+            .opponent-avatar {
+                width: 38px;
+                height: 38px;
+                font-size: 1.45rem;
+            }
+
+            #status-card {
+                padding: 8px 12px;
+                border-radius: 16px;
+            }
+
+            .score-grid {
+                gap: 6px;
+            }
+
+            .score-pill {
+                padding: 5px 8px;
+            }
+
+            .captured-strip {
+                display: none;
+            }
+
+            .action-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 6px;
+            }
+
+            .hud-btn {
+                min-height: 48px;
+                font-size: 0.76rem;
+                padding: 4px 4px;
+                border-radius: 14px;
+                gap: 4px;
+                white-space: nowrap;
+            }
+        }
+
+        /* Compacte landschap telefoon (bijv. 844x390) */
+        @media (max-height: 440px) and (orientation: landscape) {
+            #hud-panel {
+                min-width: 215px;
+                max-width: 315px;
+                gap: 6px;
+                padding: 2px 0;
+            }
+
+            .hud-card {
+                padding: 6px 10px;
+                border-radius: 14px;
+                border-width: 2px;
+            }
+
+            .opponent-avatar {
+                width: 36px;
+                height: 36px;
+                font-size: 1.35rem;
+                border-radius: 11px;
+            }
+
+            .opponent-name {
+                font-size: 0.96rem;
+            }
+
+            #status-title {
+                font-size: 0.98rem;
+            }
+
+            #status-sub {
+                font-size: 0.76rem;
+            }
+
+            .score-pill {
+                padding: 5px 6px;
+                border-radius: 10px;
+            }
+
+            .captured-strip {
+                display: none;
+            }
+
+            .hud-btn {
+                min-height: 40px;
+                font-size: 0.8rem;
+                border-radius: 12px;
+            }
+        }
+
+        /* ====== OVERLAYS (Menu, Pauze, Einde, Ouders, Promotie, Stukkengids) ====== */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(8, 14, 30, 0.84);
+            backdrop-filter: blur(6px);
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+        }
+
+        .overlay.hidden {
+            display: none !important;
+        }
+
+        .modal-card {
+            margin: auto;
+            width: 100%;
+            max-width: 730px;
+            background: linear-gradient(180deg, #fffdf8 0%, #f4efe4 100%);
+            color: #2d3436;
+            border-radius: 26px;
+            border: 5px solid #f9ca24;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+            padding: clamp(14px, 2.2vw, 22px);
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+
+        .modal-card.compact {
+            max-width: 490px;
+            text-align: center;
+        }
+
+        .modal-header {
+            text-align: center;
+        }
+
+        .modal-title {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.6rem, 4vw, 2.5rem);
+            color: #1d3566;
+            margin: 0;
+            line-height: 1.1;
+        }
+
+        .modal-subtitle {
+            margin: 6px 0 0 0;
+            font-size: clamp(0.92rem, 1.9vw, 1.1rem);
+            font-weight: 800;
+            color: #636e72;
+        }
+
+        /* Spelstand kiezer (Computer vs 1 Scherm vs 2 Telefoons) */
+        .mode-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        @media (max-width: 580px) {
+            .mode-tabs {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .mode-tab {
+            min-height: 64px;
+            border-radius: 18px;
+            border: 3px solid #dcd3bf;
+            background: #fff;
+            color: #2d3436;
+            padding: 8px 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            text-align: left;
+            transition: transform 0.1s, border-color 0.15s, background 0.15s;
+        }
+
+        .mode-tab:active {
+            transform: scale(0.97);
+        }
+
+        .mode-tab.active {
+            border-color: #2e66c7;
+            background: #ebf3ff;
+            box-shadow: 0 4px 0 #1c448a;
+        }
+
+        .mode-tab-icon {
+            font-size: 1.8rem;
+            flex-shrink: 0;
+        }
+
+        .mode-tab-title {
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(0.98rem, 2.2vw, 1.2rem);
+            color: #1d3566;
+            display: block;
+        }
+
+        .mode-tab-desc {
+            font-size: clamp(0.75rem, 1.6vw, 0.86rem);
+            font-weight: 800;
+            color: #636e72;
+            display: block;
+        }
+
+        /* 10 Niveaus grid */
+        #level-picker-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .section-label {
+            font-weight: 900;
+            font-size: 0.92rem;
+            color: #535c68;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .levels-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+
+        @media (max-width: 520px) {
+            .levels-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .level-btn {
+            min-height: 64px;
+            border-radius: 16px;
+            border: 3px solid #dfd6c1;
+            background: #fff;
+            padding: 6px 6px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            font-family: 'Nunito', sans-serif;
+            color: #2d3436;
+            transition: transform 0.1s, border-color 0.15s;
+            position: relative;
+        }
+
+        .level-btn:active:not(:disabled) {
+            transform: scale(0.95);
+        }
+
+        .level-btn.selected {
+            border-color: #f39c12;
+            background: #fff6dc;
+            box-shadow: 0 4px 0 #d37c07;
+        }
+
+        .level-btn.beaten::after {
+            content: "⭐";
+            position: absolute;
+            top: 3px;
+            right: 5px;
+            font-size: 0.82rem;
+        }
+
+        .level-btn:disabled {
+            background: #ece8de;
+            border-color: #d8d3c8;
+            color: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        .level-emoji {
+            font-size: 1.45rem;
+            line-height: 1;
+        }
+
+        .level-num {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 0.86rem;
+        }
+
+        .level-name {
+            font-size: 0.68rem;
+            font-weight: 800;
+            color: #636e72;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+
+        #pvp-info-box {
+            background: #eef6ff;
+            border: 3px solid #74b9ff;
+            border-radius: 18px;
+            padding: 14px 16px;
+            text-align: center;
+            font-weight: 800;
+            color: #1e4d7b;
+            font-size: clamp(0.92rem, 1.8vw, 1.08rem);
+            line-height: 1.4;
+        }
+
+        /* 2-Telefoon Multiplayer Lobby */
+        #pvp2-lobby-box {
+            background: #f6f1ff;
+            border: 3px solid #a29bfe;
+            border-radius: 20px;
+            padding: 14px;
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+            text-align: center;
+        }
+
+        .pvp2-role-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        @media (max-width: 560px) {
+            .pvp2-role-grid,
+            .pvp2-host-split {
+                grid-template-columns: 1fr !important;
+            }
+        }
+
+        .pvp2-role-card {
+            background: #fff;
+            border: 3px solid #d7c9ff;
+            border-radius: 18px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pvp2-role-card.host-card {
+            border-color: #2e66c7;
+            background: linear-gradient(180deg, #eff6ff 0%, #fff 45%);
+        }
+
+        .pvp2-role-card.guest-card {
+            border-color: #8c52ff;
+            background: linear-gradient(180deg, #f6f0ff 0%, #fff 45%);
+        }
+
+        .pvp2-role-badge {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 0.78rem;
+            padding: 3px 10px;
+            border-radius: 999px;
+            color: #fff;
+            background: #2e66c7;
+        }
+
+        .guest-card .pvp2-role-badge {
+            background: #6c5ce7;
+        }
+
+        .pvp2-role-title {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 1.15rem;
+            color: #2d3436;
+            margin: 0;
+        }
+
+        .pvp2-role-desc {
+            font-size: 0.84rem;
+            font-weight: 800;
+            color: #636e72;
+            margin: 0 0 4px 0;
+            line-height: 1.3;
+        }
+
+        .pvp2-host-split {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 14px;
+            align-items: center;
+        }
+
+        .pvp2-qr-card {
+            background: #fff;
+            border: 3px dashed #8c52ff;
+            border-radius: 18px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #pvp2-qr-container svg {
+            width: 136px;
+            height: 136px;
+            display: block;
+            border-radius: 8px;
+            background: #fff;
+            padding: 4px;
+        }
+
+        .pvp2-code-display {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: clamp(1.6rem, 4vw, 2.3rem);
+            letter-spacing: 6px;
+            background: #efe6ff;
+            color: #5b21b6;
+            border: 3px solid #8c52ff;
+            border-radius: 14px;
+            padding: 4px 16px;
+            display: inline-block;
+        }
+
+        .pvp2-code-input {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 2rem;
+            letter-spacing: 7px;
+            text-transform: uppercase;
+            text-align: center;
+            width: 220px;
+            max-width: 100%;
+            padding: 8px 12px;
+            border: 4px solid #8c52ff;
+            border-radius: 16px;
+            background: #fff;
+            color: #5b21b6;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .pvp2-status-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-weight: 900;
+            font-size: 0.9rem;
+            background: #fff3cd;
+            border: 3px solid #ffc107;
+            color: #7d5a00;
+        }
+
+        .pvp2-status-pill.connected {
+            background: #dff9eb;
+            border-color: #2ecc71;
+            color: #0b8457;
+        }
+
+        .pvp2-status-pill.error {
+            background: #ffe3e3;
+            border-color: #ff6b6b;
+            color: #b71c1c;
+        }
+
+        /* Korte spelregels strip */
+        .rules-strip {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            background: #f2ead8;
+            border-radius: 14px;
+            padding: 8px 12px;
+            font-size: 0.84rem;
+            font-weight: 800;
+            color: #4b382a;
+        }
+
+        .rule-chip {
+            background: #fff;
+            border: 2px solid #e2d6bc;
+            border-radius: 999px;
+            padding: 4px 10px;
+        }
+
+        /* Grote primaire & secundaire knoppen */
+        .big-cta {
+            min-height: 64px;
+            width: 100%;
+            border: none;
+            border-radius: 20px;
+            background: linear-gradient(180deg, #2ecc71 0%, #209e54 100%);
+            color: #fff;
+            font-family: 'Fredoka One', 'Trebuchet MS', cursive, sans-serif;
+            font-size: clamp(1.3rem, 3vw, 1.75rem);
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #146c38;
+            transition: transform 0.1s;
+        }
+
+        .big-cta:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #146c38;
+        }
+
+        .big-cta.blue {
+            background: linear-gradient(180deg, #3498db 0%, #2176b5 100%);
+            box-shadow: 0 6px 0 #144e7a;
+        }
+
+        .big-cta.orange {
+            background: linear-gradient(180deg, #ff9f43 0%, #e1701a 100%);
+            box-shadow: 0 6px 0 #a14d0c;
+        }
+
+        .big-cta.purple {
+            background: linear-gradient(180deg, #9b59ff 0%, #6c3ce0 100%);
+            box-shadow: 0 6px 0 #4821a8;
+        }
+
+        .big-cta:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .modal-footer-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-top: 4px;
+        }
+
+        .nav-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 46px;
+            padding: 8px 15px;
+            border-radius: 999px;
+            text-decoration: none;
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+            font-size: 0.92rem;
+            cursor: pointer;
+            border: 2px solid #cbd5e1;
+            background: #fff;
+            color: #2d3436;
+            transition: transform 0.1s, background 0.15s;
+        }
+
+        .nav-pill:active {
+            transform: scale(0.95);
+        }
+
+        .nav-pill.home {
+            border-color: #2ecc71;
+            background: #eafaf1;
+            color: #0b6e4f;
+        }
+
+        .nav-pill.guide {
+            border-color: #3498db;
+            background: #ebf5ff;
+            color: #1c4e80;
+        }
+
+        .nav-pill.danger {
+            border-color: #ff6b6b;
+            background: #fff0f0;
+            color: #c0392b;
+        }
+
+        .stack-btns {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Promotie-kiezer */
+        .promo-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .promo-btn {
+            min-height: 92px;
+            border-radius: 20px;
+            border: 4px solid #d7ccb5;
+            background: #fff;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 10px;
+            font-family: 'Fredoka One', cursive, sans-serif;
+            color: #1d3566;
+            box-shadow: 0 5px 0 #c6b89a;
+            transition: transform 0.1s, border-color 0.15s;
+        }
+
+        .promo-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #c6b89a;
+        }
+
+        .promo-btn.recommended {
+            border-color: #f39c12;
+            background: #fff8e1;
+            box-shadow: 0 5px 0 #d37c07;
+        }
+
+        .promo-piece-wrap {
+            width: 54px;
+            height: 54px;
+        }
+
+        .promo-piece-wrap svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .promo-label {
+            font-size: 1.1rem;
+        }
+
+        .promo-pts {
+            font-family: 'Nunito', sans-serif;
+            font-size: 0.78rem;
+            font-weight: 900;
+            color: #636e72;
+        }
+
+        /* Stukken-uitleg (Hoe lopen de stukken?) */
+        .guide-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            text-align: left;
+        }
+
+        @media (max-width: 560px) {
+            .guide-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .guide-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #fff;
+            border: 2px solid #e4dcc8;
+            border-radius: 16px;
+            padding: 10px 12px;
+        }
+
+        .guide-icon {
+            width: 48px;
+            height: 48px;
+            flex-shrink: 0;
+            background: #f0d9b5;
+            border-radius: 12px;
+            border: 2px solid #b58863;
+            padding: 4px;
+        }
+
+        .guide-icon svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .guide-title {
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 1rem;
+            color: #1d3566;
+            margin: 0 0 2px 0;
+        }
+
+        .guide-desc {
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #57606f;
+            margin: 0;
+            line-height: 1.3;
+        }
+
+        /* Ouder-instellingen rij */
+        .setting-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #fff;
+            border: 2px solid #e4dcc8;
+            border-radius: 16px;
+            padding: 12px 14px;
+            text-align: left;
+            font-weight: 800;
+        }
+
+        .toggle-pill {
+            min-width: 82px;
+            min-height: 44px;
+            border-radius: 999px;
+            border: none;
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 0.95rem;
+            color: #fff;
+            cursor: pointer;
+            background: #2ecc71;
+            box-shadow: 0 3px 0 #1d8a4b;
+        }
+
+        .toggle-pill.off {
+            background: #95a5a6;
+            box-shadow: 0 3px 0 #6c7a7b;
+        }
+
+        .end-emoji {
+            font-size: clamp(3rem, 8vw, 4.5rem);
+            line-height: 1;
+        }
+
+        .end-tip {
+            background: #fff6dc;
+            border: 2px solid #f9ca24;
+            border-radius: 16px;
+            padding: 10px 14px;
+            font-weight: 800;
+            color: #7d5200;
+            font-size: 0.96rem;
+        }
+
+        #fireworks {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 150;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="game-stage">
+        <div id="board-area">
+            <div id="board-frame">
+                <div id="board" role="grid" aria-label="Schaakbord 8 bij 8"></div>
+            </div>
+        </div>
+
+        <aside id="hud-panel">
+            <div class="hud-card opponent-bar">
+                <div class="opponent-avatar" id="hud-avatar" aria-hidden="true">🐢</div>
+                <div class="opponent-meta">
+                    <div class="opponent-kicker" id="hud-kicker">Niveau 1 van 10</div>
+                    <div class="opponent-name" id="hud-opponent">Slaperige Schildpad</div>
+                </div>
+            </div>
+
+            <div class="hud-card" id="status-card">
+                <h2 id="status-title">⚪ Jij bent aan zet!</h2>
+                <p id="status-sub">Tik op een wit stuk om te zien waar het heen mag.</p>
+            </div>
+
+            <div class="hud-card">
+                <div class="score-grid">
+                    <div class="score-pill active-turn" id="pill-white">
+                        <span class="mini-badge white" aria-hidden="true">♔</span>
+                        <div class="score-nums">
+                            <span class="score-label" id="label-white">Jij (Wit)</span>
+                            <span class="score-val" id="score-white">16 st.</span>
+                        </div>
+                    </div>
+                    <div class="score-pill" id="pill-black">
+                        <span class="mini-badge black" aria-hidden="true">♚</span>
+                        <div class="score-nums">
+                            <span class="score-label" id="label-black">Computer</span>
+                            <span class="score-val" id="score-black">16 st.</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="captured-strip" aria-label="Geslagen stukken">
+                    <span class="captured-list" id="captured-by-white" title="Geslagen door Wit">⚔️ —</span>
+                    <span class="captured-list right" id="captured-by-black" title="Geslagen door Zwart">— ⚔️</span>
+                </div>
+            </div>
+
+            <div class="action-grid">
+                <button class="hud-btn btn-hint" id="btn-hint" type="button">💡 Tip</button>
+                <button class="hud-btn btn-sound" id="btn-sound" type="button">🔊 Aan</button>
+                <button class="hud-btn btn-restart" id="btn-restart" type="button">🔄 Opnieuw</button>
+                <button class="hud-btn btn-menu" id="btn-menu" type="button">⚙️ Menu</button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- STARTSCHERM -->
+    <div id="menu-overlay" class="overlay">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h1 class="modal-title">♞ Leren Schaken!</h1>
+                <p class="modal-subtitle">Echt schaken op het 8×8 bord — met rokade, promotie &amp; slimme tips!</p>
+            </div>
+
+            <div class="mode-tabs">
+                <button type="button" class="mode-tab active" id="tab-ai">
+                    <span class="mode-tab-icon" aria-hidden="true">🤖</span>
+                    <span>
+                        <span class="mode-tab-title">Tegen Computer</span>
+                        <span class="mode-tab-desc">10 leuke niveaus</span>
+                    </span>
+                </button>
+                <button type="button" class="mode-tab" id="tab-pvp">
+                    <span class="mode-tab-icon" aria-hidden="true">👥</span>
+                    <span>
+                        <span class="mode-tab-title">2 Spelers</span>
+                        <span class="mode-tab-desc">Samen op 1 scherm</span>
+                    </span>
+                </button>
+                <button type="button" class="mode-tab" id="tab-pvp2">
+                    <span class="mode-tab-icon" aria-hidden="true">📱</span>
+                    <span>
+                        <span class="mode-tab-title">2 Telefoons</span>
+                        <span class="mode-tab-desc">Met QR of code</span>
+                    </span>
+                </button>
+            </div>
+
+            <div id="level-picker-section">
+                <div class="section-label">Kies je tegenstander:</div>
+                <div class="levels-grid" id="levels-grid"></div>
+            </div>
+
+            <div id="pvp-info-box" style="display: none;">
+                ⚪ <strong>Wit begint!</strong> Daarna is ⚫ <strong>Zwart</strong> aan de beurt.<br>
+                Gezellig samen schaken op één telefoon of op de TV!
+            </div>
+
+            <div id="pvp2-lobby-box" style="display: none;">
+                <!-- Stap 1: Kies Telefoon 1 (Wit) of Telefoon 2 (Zwart) -->
+                <div id="pvp2-view-choice">
+                    <div class="pvp2-role-grid">
+                        <div class="pvp2-role-card host-card">
+                            <span class="pvp2-role-badge">TELEFOON 1 (+ TV)</span>
+                            <h3 class="pvp2-role-title">⚪ Spel starten (Wit)</h3>
+                            <p class="pvp2-role-desc">Maak een QR-code &amp; 4-letter code zodat de andere telefoon kan meedoen.</p>
+                            <button type="button" class="big-cta" id="btn-pvp2-host" style="min-height:54px; font-size:1.1rem;">📺 MAAK KAMER</button>
+                        </div>
+                        <div class="pvp2-role-card guest-card">
+                            <span class="pvp2-role-badge">TELEFOON 2</span>
+                            <h3 class="pvp2-role-title">⚫ Meedoen (Zwart)</h3>
+                            <p class="pvp2-role-desc">Scan de QR-code of typ de 4-letter code van Telefoon 1. Jouw bord draait mee!</p>
+                            <button type="button" class="big-cta purple" id="btn-pvp2-guest" style="min-height:54px; font-size:1.1rem;">🔗 DOE MEE</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stap 2A: Host wacht op Telefoon 2 -->
+                <div id="pvp2-view-host" style="display: none;">
+                    <div class="pvp2-host-split">
+                        <div class="pvp2-qr-card">
+                            <strong style="color:#5b21b6; font-size:0.88rem;">📱 Scan met Telefoon 2:</strong>
+                            <div id="pvp2-qr-container"></div>
+                            <div style="font-size:0.78rem; font-weight:800; color:#636e72;">Of typ deze 4-letter code:</div>
+                            <div class="pvp2-code-display" id="pvp2-room-code">----</div>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:10px; align-items:center;">
+                            <div class="pvp2-status-pill" id="pvp2-host-status">⏳ Kamer openen…</div>
+                            <div style="font-size:0.88rem; font-weight:800; color:#4b382a; line-height:1.35;">
+                                ⚪ Jij speelt <strong>Wit</strong> (onderaan).<br>
+                                ⚫ Telefoon 2 speelt <strong>Zwart</strong> (bord automatisch gedraaid).
+                            </div>
+                            <button type="button" class="big-cta" id="btn-pvp2-start" disabled style="min-height:58px; font-size:1.25rem;">
+                                ▶ START POTJE (wacht op speler 2)
+                            </button>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+                                <button type="button" class="nav-pill" id="btn-pvp2-host-back">← Andere rol</button>
+                                <button type="button" class="nav-pill" id="btn-pvp2-new-code">🔄 Nieuwe code</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stap 2B: Guest voert code in / wacht tot host start -->
+                <div id="pvp2-view-guest" style="display: none; flex-direction:column; align-items:center; gap:10px;">
+                    <div style="font-weight:900; color:#5b21b6; font-size:1rem;">⚫ Meedoen op Telefoon 2 (Zwart)</div>
+                    <div style="font-size:0.88rem; font-weight:800; color:#636e72;">Typ de 4-letter code die op Telefoon 1 (of de TV) staat:</div>
+                    <input id="pvp2-code-input" class="pvp2-code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+                    <div class="pvp2-status-pill" id="pvp2-guest-status">Klaar om te verbinden!</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:100%;">
+                        <button type="button" class="big-cta purple" id="btn-pvp2-connect" style="max-width:300px; min-height:56px; font-size:1.2rem;">🔗 VERBINDEN!</button>
+                    </div>
+                    <button type="button" class="nav-pill" id="btn-pvp2-guest-back">← Andere rol</button>
+                </div>
+            </div>
+
+            <div class="rules-strip">
+                <span class="rule-chip">👑 Zet de koning schaakmat</span>
+                <span class="rule-chip">🏰 Rokade met koning &amp; toren</span>
+                <span class="rule-chip">⭐ Pion aan overkant = Dame!</span>
+                <span class="rule-chip">💡 Groene stippen tonen alle zetten</span>
+            </div>
+
+            <button type="button" class="big-cta" id="btn-start-play">▶ SPEEL!</button>
+
+            <div class="modal-footer-row">
+                <a class="nav-pill home" href="index.html">← 🏠 Alle spellen</a>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="nav-pill guide" id="btn-guide-menu">📖 Stukken</button>
+                    <button type="button" class="nav-pill" id="btn-fs-menu">⛶ Volledig scherm</button>
+                    <button type="button" class="nav-pill" id="btn-parent-open">⚙️ Ouders</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAUZE / MENU OVERLAY -->
+    <div id="pause-overlay" class="overlay hidden">
+        <div class="modal-card compact">
+            <div class="modal-header">
+                <h2 class="modal-title">⏸️ Even pauze</h2>
+                <p class="modal-subtitle" id="pause-subtitle">Je bent lekker bezig!</p>
+            </div>
+            <div class="stack-btns">
+                <button type="button" class="big-cta" id="btn-resume">▶ Verder spelen</button>
+                <button type="button" class="big-cta purple" id="btn-guide-pause">📖 Hoe lopen de stukken?</button>
+                <button type="button" class="big-cta orange" id="btn-pause-restart">🔄 Potje opnieuw starten</button>
+                <button type="button" class="big-cta blue" id="btn-back-to-menu">📋 Ander niveau / 2 spelers</button>
+            </div>
+            <div class="modal-footer-row" style="justify-content: center;">
+                <a class="nav-pill home" href="index.html">← 🏠 Alle spellen</a>
+                <button type="button" class="nav-pill" id="btn-fs-pause">⛶ Volledig scherm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PROMOTIE OVERLAY (Pion aan de overkant!) -->
+    <div id="promo-overlay" class="overlay hidden">
+        <div class="modal-card compact">
+            <div class="modal-header">
+                <h2 class="modal-title">👑 Pion aan de overkant!</h2>
+                <p class="modal-subtitle">Kies welk sterk stuk je wilt maken:</p>
+            </div>
+            <div class="promo-grid" id="promo-grid"></div>
+        </div>
+    </div>
+
+    <!-- STUKKENGIDS OVERLAY (Hoe lopen de stukken?) -->
+    <div id="guide-overlay" class="overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 class="modal-title">📖 Hoe lopen de schaakstukken?</h2>
+                <p class="modal-subtitle">Tik tijdens het spel op een stuk om meteen alle groene stippen te zien!</p>
+            </div>
+            <div class="guide-grid" id="guide-grid"></div>
+            <div class="modal-footer-row" style="justify-content: center;">
+                <button type="button" class="big-cta blue" id="btn-guide-close" style="max-width:300px; min-height:54px; font-size:1.15rem;">✓ Begrepen!</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- EINDSCHERM (Schaakmat / Probeer opnieuw / Remise) -->
+    <div id="end-overlay" class="overlay hidden">
+        <div class="modal-card compact">
+            <div class="end-emoji" id="end-emoji" aria-hidden="true">🏆</div>
+            <div class="modal-header">
+                <h2 class="modal-title" id="end-title">SCHAAKMAT!</h2>
+                <p class="modal-subtitle" id="end-subtitle">Geweldig gespeeld!</p>
+            </div>
+            <div class="end-tip" id="end-tip">Je hebt een nieuw niveau vrijgespeeld!</div>
+            <div class="stack-btns">
+                <button type="button" class="big-cta" id="btn-end-primary">▶ Volgend niveau!</button>
+                <button type="button" class="big-cta blue" id="btn-end-secondary">🔄 Nog een keer</button>
+            </div>
+            <div class="modal-footer-row" style="justify-content: center;">
+                <button type="button" class="nav-pill" id="btn-end-menu">📋 Kies niveau</button>
+                <a class="nav-pill home" href="index.html">← 🏠 Alle spellen</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- OUDER-INSTELLINGEN -->
+    <div id="parent-overlay" class="overlay hidden">
+        <div class="modal-card compact">
+            <div class="modal-header">
+                <h2 class="modal-title">⚙️ Ouder-instellingen</h2>
+                <p class="modal-subtitle">Beheer niveaus en tips voor het schaken.</p>
+            </div>
+
+            <div class="setting-row">
+                <span>💡 Automatische tip na 5 sec</span>
+                <button type="button" class="toggle-pill" id="btn-toggle-autohint">AAN</button>
+            </div>
+
+            <div class="stack-btns">
+                <button type="button" class="nav-pill" id="btn-unlock-all" style="min-height: 52px;">🔓 Alle 10 niveaus vrijspelen</button>
+                <button type="button" class="nav-pill danger" id="btn-reset-progress" style="min-height: 52px;">🗑️ Voortgang resetten naar Niveau 1</button>
+            </div>
+
+            <div class="modal-footer-row" style="justify-content: center;">
+                <button type="button" class="big-cta blue" id="btn-parent-close" style="min-height: 54px; font-size: 1.15rem;">✓ Klaar</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="fireworks"></canvas>
+
+    <script>
+        'use strict';
+
+        // ============================================================
+        // 1. CONSTANTEN, STUKKEN, NIVEAUS & VEILIGE OPSLAG
+        // ============================================================
+        const BOARD_SIZE = 8;
+        const EMPTY = 0;
+        const WHITE = 1;
+        const BLACK = -1;
+
+        const PAWN = 1;
+        const KNIGHT = 2;
+        const BISHOP = 3;
+        const ROOK = 4;
+        const QUEEN = 5;
+        const KING = 6;
+
+        const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+        const PIECE_INFO = {
+            [PAWN]: {
+                name: 'Pion',
+                pts: 1,
+                iconW: '♙',
+                iconB: '♟',
+                shortHint: '♙ Pion: 1 vak vooruit (vanaf start 2), slaat schuin!',
+                guide: '1 vakje vooruit (eerste zet mag 2). Slaat schuin vooruit. Aan de overkant wordt hij een Dame!'
+            },
+            [KNIGHT]: {
+                name: 'Paard',
+                pts: 3,
+                iconW: '♘',
+                iconB: '♞',
+                shortHint: '♘ Paard: springt in een L-vorm en mag over stukken heen!',
+                guide: 'Springt in een L-vorm (2 opzij, 1 omhoog). Het enige stuk dat over andere stukken heen mag springen!'
+            },
+            [BISHOP]: {
+                name: 'Loper',
+                pts: 3,
+                iconW: '♗',
+                iconB: '♝',
+                shortHint: '♗ Loper: schuift zo ver hij wil over schuine lijnen!',
+                guide: 'Schuift zo ver hij wil schuin over het bord. Blijft altijd op dezelfde kleur vakjes!'
+            },
+            [ROOK]: {
+                name: 'Toren',
+                pts: 5,
+                iconW: '♖',
+                iconB: '♜',
+                shortHint: '♖ Toren: schuift recht vooruit, achteruit of opzij!',
+                guide: 'Schuift zo ver hij wil recht vooruit, achteruit, naar links of naar rechts. Doet ook mee aan de rokade!'
+            },
+            [QUEEN]: {
+                name: 'Dame',
+                pts: 9,
+                iconW: '♕',
+                iconB: '♛',
+                shortHint: '♕ Dame: supersterk! Recht én schuin over het hele bord!',
+                guide: 'Het sterkste stuk op het bord! Mag zo ver ze wil rechtuit én schuin over het bord bewegen.'
+            },
+            [KING]: {
+                name: 'Koning',
+                pts: 0,
+                iconW: '♔',
+                iconB: '♚',
+                shortHint: '♔ Koning: 1 vakje alle kanten op (en rokade naar 🏰!).',
+                guide: 'Zet 1 vakje in elke richting, maar mag nooit schaak staan. Bescherm hem goed — als hij mat staat is het spel voorbij!'
+            }
+        };
+
+        const LEVELS = [
+            { level: 1, name: 'Slaperige Schildpad', short: 'Schildpad', emoji: '🐢', depth: 1, randomChance: 0.74, jitter: 190, positional: false, quiesce: false, timeMs: 180 },
+            { level: 2, name: 'Nieuwsgierige Kikker', short: 'Kikker', emoji: '🐸', depth: 1, randomChance: 0.44, jitter: 125, positional: false, quiesce: false, timeMs: 200 },
+            { level: 3, name: 'Vrolijke Eekhoorn', short: 'Eekhoorn', emoji: '🐿️', depth: 1, randomChance: 0.16, jitter: 70, positional: true, quiesce: false, timeMs: 220 },
+            { level: 4, name: 'Slimme Vos', short: 'Vos', emoji: '🦊', depth: 2, randomChance: 0.08, jitter: 50, positional: true, quiesce: false, timeMs: 260 },
+            { level: 5, name: 'Snelle Haas', short: 'Haas', emoji: '🐇', depth: 2, randomChance: 0.0, jitter: 25, positional: true, quiesce: false, timeMs: 280 },
+            { level: 6, name: 'Wijze Uil', short: 'Uil', emoji: '🦉', depth: 2, randomChance: 0.0, jitter: 16, positional: true, quiesce: true, timeMs: 320 },
+            { level: 7, name: 'Sterke Beer', short: 'Beer', emoji: '🐻', depth: 3, randomChance: 0.0, jitter: 14, positional: true, quiesce: false, timeMs: 360 },
+            { level: 8, name: 'Sluwe Wolf', short: 'Wolf', emoji: '🐺', depth: 3, randomChance: 0.0, jitter: 7, positional: true, quiesce: true, timeMs: 400 },
+            { level: 9, name: 'Gouden Leeuw', short: 'Leeuw', emoji: '🦁', depth: 3, randomChance: 0.0, jitter: 2, positional: true, quiesce: true, timeMs: 440 },
+            { level: 10, name: 'Schaak-Grootmeester', short: 'Grootmeester', emoji: '👑', depth: 4, randomChance: 0.0, jitter: 0, positional: true, quiesce: true, timeMs: 520 }
+        ];
+
+        const ENCOURAGING_TIPS = [
+            'Tip: Breng in het begin snel je paarden en lopers naar het midden van het bord!',
+            'Tip: Zet je koning veilig weg met de rokade (🏰) achter een muurtje van pionnen!',
+            'Tip: Kijk vóór elke zet even of jouw stuk straks niet gratis geslagen kan worden.',
+            'Tip: De dame (9 punten) en torens (5 punten) zijn super waardevol — pas goed op ze!',
+            'Tip: Als een pion helemaal naar de overkant loopt, mag je er een extra Dame van maken!'
+        ];
+
+        // Haarscherpe, hoog-contrast Staunton SVG-schaakstukken (superleesbaar vanaf de bank op TV!)
+        function getPieceSvg(pieceVal) {
+            const isWhite = pieceVal > 0;
+            const type = Math.abs(pieceVal);
+            const fill = isWhite ? '#fff8e8' : '#232833';
+            const fill2 = isWhite ? '#efe0be' : '#353d4d';
+            const stroke = isWhite ? '#2c1e12' : '#0f1218';
+            const accent = isWhite ? '#c9b086' : '#dfe6e9';
+            const sw = '2.3';
+
+            let body = '';
+            if (type === PAWN) {
+                body = `
+                    <circle cx="22.5" cy="14" r="5.6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <path d="M16.5 22.5 C16.5 19.5 28.5 19.5 28.5 22.5 C26.5 25.2 26 28.5 29.5 32.5 L15.5 32.5 C19 28.5 18.5 25.2 16.5 22.5 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <rect x="12" y="32.5" width="21" height="4.2" rx="2" fill="${fill2}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <rect x="10" y="36.5" width="25" height="4.5" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <path d="M16.5 22.2 H28.5" stroke="${accent}" stroke-width="1.4" stroke-linecap="round"/>
+                `;
+            } else if (type === ROOK) {
+                body = `
+                    <path d="M11 10 H16 V14 H20 V10 H25 V14 H29 V10 H34 V18 L30.5 20.5 V31.5 L34 34.5 V37 H11 V34.5 L14.5 31.5 V20.5 L11 18 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <rect x="9.5" y="36.5" width="26" height="4.5" rx="2" fill="${fill2}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <path d="M14.5 20.5 H30.5 M14.5 31.5 H30.5" stroke="${accent}" stroke-width="1.6" stroke-linecap="round"/>
+                `;
+            } else if (type === KNIGHT) {
+                body = `
+                    <path d="M13 36.5 C13.5 27 17.5 23 19.5 21 C17 22.5 13 24 11 22 C9.5 20.5 10.5 17 14 14.5 C16 13 17.5 11.2 18.5 9.5 C20.5 10.5 21.8 11.5 22.5 12.2 C24.5 10 26.5 9 27.5 9.5 C28 11.5 27.5 13 27 14 C32 16 34.5 22 33.5 31.5 L34.5 36.5 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <circle cx="17.8" cy="16.2" r="1.4" fill="${isWhite ? '#2c1e12' : '#f9ca24'}"/>
+                    <path d="M24 17 C28 19.5 29.5 24 28.8 31.5" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linecap="round"/>
+                    <rect x="10" y="36.5" width="25" height="4.5" rx="2" fill="${fill2}" stroke="${stroke}" stroke-width="${sw}"/>
+                `;
+            } else if (type === BISHOP) {
+                body = `
+                    <circle cx="22.5" cy="8.5" r="2.8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <path d="M22.5 11.5 C16.5 15 14 21 15.5 27.5 L14 32.5 H31 L29.5 27.5 C31 21 28.5 15 22.5 11.5 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <path d="M22.5 16.5 V23.5 M19 20 H26" stroke="${accent}" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M15.8 27.5 H29.2" stroke="${accent}" stroke-width="1.5" stroke-linecap="round"/>
+                    <rect x="12" y="32.5" width="21" height="4" rx="2" fill="${fill2}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <rect x="9.5" y="36.5" width="26" height="4.5" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                `;
+            } else if (type === QUEEN) {
+                body = `
+                    <circle cx="9.5" cy="14" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+                    <circle cx="15.5" cy="10.5" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+                    <circle cx="22.5" cy="9" r="2.5" fill="#f9ca24" stroke="${stroke}" stroke-width="2"/>
+                    <circle cx="29.5" cy="10.5" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+                    <circle cx="35.5" cy="14" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+                    <path d="M10.5 16.5 L15.2 26 L16.5 13 L21 25.5 L22.5 11.8 L24 25.5 L28.5 13 L29.8 26 L34.5 16.5 L31.5 32.5 H13.5 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <path d="M14.5 29.5 H30.5" stroke="${accent}" stroke-width="1.7" stroke-linecap="round"/>
+                    <rect x="11.5" y="32.5" width="22" height="4" rx="2" fill="${fill2}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <rect x="9.5" y="36.5" width="26" height="4.5" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                `;
+            } else if (type === KING) {
+                body = `
+                    <path d="M22.5 6 V13.5 M18.8 9.2 H26.2" stroke="${isWhite ? '#d48d06' : '#f9ca24'}" stroke-width="3.2" stroke-linecap="round"/>
+                    <path d="M22.5 14 C18.5 14 17 17.5 18.2 20.5 C14 18.5 9.5 20.5 10.5 26 C11.2 29.5 13.5 31.5 14.5 32.5 H30.5 C31.5 31.5 33.8 29.5 34.5 26 C35.5 20.5 31 18.5 26.8 20.5 C28 17.5 26.5 14 22.5 14 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <path d="M22.5 17.5 V29.5 M14.5 29.5 H30.5" stroke="${accent}" stroke-width="1.6" stroke-linecap="round"/>
+                    <rect x="11.5" y="32.5" width="22" height="4" rx="2" fill="${fill2}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <rect x="9.5" y="36.5" width="26" height="4.5" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                `;
+            }
+            return `<svg viewBox="0 0 45 45" aria-hidden="true">${body}</svg>`;
+        }
+
+        function loadStorage(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw !== null ? JSON.parse(raw) : fallback;
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        function saveStorage(key, value) {
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+            } catch (e) { }
+        }
+
+        function getSavedMaxLevel() {
+            const v = loadStorage('schakenMaxLevel', 1);
+            const num = parseInt(v, 10);
+            return Number.isFinite(num) ? Math.max(1, Math.min(10, num)) : 1;
+        }
+
+        // ============================================================
+        // 2. WEB AUDIO API (ZACHTE, VROLIJKE GELUIDSEFFECTEN)
+        // ============================================================
+        const SoundFX = {
+            ctx: null,
+            enabled: loadStorage('schakenSoundEnabled', true),
+            ensureCtx() {
+                if (!this.enabled) return null;
+                try {
+                    if (!this.ctx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (AC) this.ctx = new AC();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => { });
+                    }
+                    return this.ctx;
+                } catch (e) {
+                    return null;
+                }
+            },
+            tone(freq, dur, type = 'sine', vol = 0.1, delay = 0, freqEnd = null) {
+                const ctx = this.ensureCtx();
+                if (!ctx) return;
+                const now = ctx.currentTime + delay;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (freqEnd !== null) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
+                }
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+            },
+            select() {
+                this.tone(440, 0.08, 'triangle', 0.08, 0, 560);
+            },
+            move() {
+                this.tone(240, 0.09, 'triangle', 0.11, 0, 170);
+            },
+            capture() {
+                this.tone(360, 0.11, 'sine', 0.12, 0, 620);
+                this.tone(540, 0.12, 'triangle', 0.09, 0.05, 780);
+            },
+            castle() {
+                this.tone(330, 0.09, 'triangle', 0.1, 0);
+                this.tone(440, 0.12, 'triangle', 0.1, 0.08);
+            },
+            check() {
+                this.tone(520, 0.11, 'triangle', 0.11, 0, 660);
+                this.tone(660, 0.16, 'triangle', 0.11, 0.1, 580);
+            },
+            promote() {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                    this.tone(f, 0.22, 'triangle', 0.11, i * 0.07);
+                });
+            },
+            nudge() {
+                this.tone(220, 0.12, 'sine', 0.08, 0, 180);
+            },
+            win() {
+                const notes = [523.25, 659.25, 783.99, 659.25, 1046.5];
+                const delays = [0, 0.1, 0.2, 0.32, 0.44];
+                notes.forEach((f, i) => {
+                    this.tone(f, i === 4 ? 0.45 : 0.15, 'triangle', 0.12, delays[i]);
+                });
+            },
+            lose() {
+                [392, 349.23, 329.63].forEach((f, i) => {
+                    this.tone(f, 0.22, 'sine', 0.08, i * 0.14);
+                });
+            }
+        };
+
+        // ============================================================
+        // 3. SPELSTATUS & 2-TELEFOON VERBINDING (WSS / MQTT 3.1.1)
+        // ============================================================
+        const ROOM_TOPIC_PREFIX = 'tafels-spel/v2/schaken/';
+        const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        // 3 onafhankelijke WSS-brokers met automatische failover (geen WebRTC/STUN/TURN/mDNS!)
+        const MQTT_BROKERS = [
+            { name: 'Mosquitto', url: 'wss://test.mosquitto.org:8081/mqtt', proto: 'mqtt' },
+            { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt', proto: 'mqtt' },
+            { name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt', proto: 'mqtt' }
+        ];
+
+        function createMqttSocket(broker, clientId, topic, handlers) {
+            const enc = new TextEncoder();
+            const dec = new TextDecoder();
+            let ws = null;
+            let pingTimer = null;
+            let closed = false;
+            let ready = false;
+            let rxBuf = new Uint8Array(0);
+
+            function encVarInt(n) {
+                const out = [];
+                do {
+                    let b = n % 128;
+                    n = Math.floor(n / 128);
+                    if (n > 0) b |= 0x80;
+                    out.push(b);
+                } while (n > 0);
+                return out;
+            }
+            function encStr(s) {
+                const b = enc.encode(s);
+                return [(b.length >> 8) & 0xff, b.length & 0xff, ...b];
+            }
+            function buildPkt(typeByte, body) {
+                return new Uint8Array([typeByte, ...encVarInt(body.length), ...body]);
+            }
+            function sendRaw(arr) {
+                if (ws && ws.readyState === 1) {
+                    try { ws.send(arr); } catch (e) { }
+                }
+            }
+            function publish(text) {
+                if (!ready || closed) return false;
+                const body = [...encStr(topic), ...enc.encode(text)];
+                sendRaw(buildPkt(0x30, body));
+                return true;
+            }
+            function close() {
+                if (closed) return;
+                closed = true;
+                ready = false;
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                if (ws) {
+                    try {
+                        if (ws.readyState === 1) ws.send(new Uint8Array([0xE0, 0x00]));
+                        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+                        ws.close();
+                    } catch (e) { }
+                    ws = null;
+                }
+            }
+
+            try {
+                ws = new WebSocket(broker.url, broker.proto);
+                ws.binaryType = 'arraybuffer';
+            } catch (e) {
+                setTimeout(() => handlers.onClose && handlers.onClose(), 0);
+                return { publish, close, isReady: () => false, broker };
+            }
+
+            ws.onopen = () => {
+                if (closed) return;
+                const body = [...encStr('MQTT'), 4, 0x02, 0, 45, ...encStr(clientId)];
+                sendRaw(buildPkt(0x10, body));
+            };
+            ws.onmessage = (ev) => {
+                if (closed) return;
+                const chunk = new Uint8Array(ev.data);
+                const merged = new Uint8Array(rxBuf.length + chunk.length);
+                merged.set(rxBuf, 0);
+                merged.set(chunk, rxBuf.length);
+                rxBuf = merged;
+
+                while (rxBuf.length >= 2) {
+                    let mult = 1, remLen = 0, idx = 1, incomplete = false;
+                    while (true) {
+                        if (idx >= rxBuf.length) { incomplete = true; break; }
+                        const b = rxBuf[idx++];
+                        remLen += (b & 0x7f) * mult;
+                        if ((b & 0x80) === 0) break;
+                        mult *= 128;
+                        if (idx > 5) { close(); handlers.onClose && handlers.onClose(); return; }
+                    }
+                    if (incomplete || rxBuf.length < idx + remLen) break;
+                    const b0 = rxBuf[0];
+                    const pktType = b0 >> 4;
+                    const body = rxBuf.subarray(idx, idx + remLen);
+                    rxBuf = rxBuf.subarray(idx + remLen);
+
+                    if (pktType === 2) {
+                        if (body.length >= 2 && body[1] === 0) {
+                            sendRaw(buildPkt(0x82, [0, 1, ...encStr(topic), 0]));
+                        } else {
+                            close();
+                            handlers.onClose && handlers.onClose();
+                            return;
+                        }
+                    } else if (pktType === 9) {
+                        ready = true;
+                        pingTimer = setInterval(() => sendRaw(new Uint8Array([0xC0, 0x00])), 20000);
+                        handlers.onReady && handlers.onReady();
+                    } else if (pktType === 3) {
+                        const qos = (b0 >> 1) & 3;
+                        const tLen = (body[0] << 8) | body[1];
+                        const pStart = 2 + tLen + (qos > 0 ? 2 : 0);
+                        const txt = dec.decode(body.subarray(pStart));
+                        handlers.onText && handlers.onText(txt);
+                    }
+                }
+            };
+            ws.onerror = () => { };
+            ws.onclose = () => {
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                const wasClosed = closed;
+                ready = false;
+                if (!wasClosed) {
+                    closed = true;
+                    handlers.onClose && handlers.onClose();
+                }
+            };
+
+            return { publish, close, isReady: () => ready && !closed, broker };
+        }
+
+        function createRoomLink(topicPrefix) {
+            let role = null;
+            let code = '';
+            let brokerIdx = 0;
+            let activeSock = null;
+            let probeSocks = [];
+            let destroyed = false;
+            let peerConnected = false;
+            let seq = 0;
+            let seenSeq = new Set();
+            let joinTimer = null;
+            let timeoutTimer = null;
+            let reconnTimer = null;
+            let callbacks = {};
+            const myId = 's' + Math.random().toString(36).slice(2, 10);
+
+            function topic() { return topicPrefix + code; }
+            function clearTimers() {
+                if (joinTimer) { clearInterval(joinTimer); joinTimer = null; }
+                if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+                if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = null; }
+            }
+            function closeProbes(exceptSock = null) {
+                probeSocks.forEach(s => { if (s !== exceptSock) s.close(); });
+                probeSocks = exceptSock ? [exceptSock] : [];
+            }
+            function pub(sock, payload) {
+                if (!sock || !sock.isReady()) return false;
+                return sock.publish(JSON.stringify(payload));
+            }
+            function handleIncoming(txt, sock, bIdx) {
+                let msg;
+                try { msg = JSON.parse(txt); } catch (e) { return; }
+                if (!msg || msg._from === myId) return;
+
+                if (msg._sys === 'join' && role === 'host') {
+                    const isReconn = peerConnected;
+                    peerConnected = true;
+                    pub(sock, { _from: myId, _sys: 'ack', _to: msg._from });
+                    setTimeout(() => pub(sock, { _from: myId, _sys: 'ack', _to: msg._from }), 260);
+                    callbacks.onPeerOpen && callbacks.onPeerOpen(isReconn);
+                    return;
+                }
+                if (msg._sys === 'ack' && role === 'guest') {
+                    if (msg._to && msg._to !== myId) return;
+                    if (!peerConnected) {
+                        brokerIdx = bIdx;
+                        activeSock = sock;
+                        closeProbes(sock);
+                        clearTimers();
+                        peerConnected = true;
+                        callbacks.onPeerOpen && callbacks.onPeerOpen(MQTT_BROKERS[bIdx].name);
+                    }
+                    return;
+                }
+                if (msg._sys === 'bye') {
+                    if (peerConnected) {
+                        peerConnected = false;
+                        callbacks.onPeerClose && callbacks.onPeerClose();
+                    }
+                    return;
+                }
+                if (msg.data !== undefined) {
+                    const key = `${msg._from}:${msg._seq}`;
+                    if (seenSeq.has(key)) return;
+                    seenSeq.add(key);
+                    if (seenSeq.size > 400) seenSeq = new Set([...seenSeq].slice(-200));
+                    callbacks.onData && callbacks.onData(msg.data);
+                }
+            }
+            function scheduleReconnect() {
+                if (destroyed || reconnTimer || !code) return;
+                reconnTimer = setTimeout(() => {
+                    reconnTimer = null;
+                    if (destroyed) return;
+                    const idx = brokerIdx;
+                    const cid = `sc_${role[0]}_${myId}_${Math.random().toString(36).slice(2, 5)}`;
+                    const sock = createMqttSocket(MQTT_BROKERS[idx], cid, topic(), {
+                        onReady: () => {
+                            if (destroyed) { sock.close(); return; }
+                            activeSock = sock;
+                            if (role === 'guest') {
+                                pub(sock, { _from: myId, _sys: 'join' });
+                            }
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            if (activeSock === sock) activeSock = null;
+                            if (!destroyed) scheduleReconnect();
+                        }
+                    });
+                    activeSock = sock;
+                }, 1200);
+            }
+
+            function host(room, cbs) {
+                destroy();
+                destroyed = false;
+                role = 'host';
+                code = room;
+                callbacks = cbs || {};
+                let attempt = 0;
+
+                function tryNext() {
+                    if (destroyed) return;
+                    if (attempt >= MQTT_BROKERS.length) {
+                        callbacks.onError && callbacks.onError('Geen enkele spelserver bereikbaar');
+                        return;
+                    }
+                    const idx = attempt++;
+                    const broker = MQTT_BROKERS[idx];
+                    let settled = false;
+                    const cid = `sc_h_${myId}_${idx}`;
+                    const timer = setTimeout(() => {
+                        if (!settled && !destroyed) {
+                            settled = true;
+                            sock.close();
+                            tryNext();
+                        }
+                    }, 4500);
+                    const sock = createMqttSocket(broker, cid, topic(), {
+                        onReady: () => {
+                            if (settled || destroyed) { sock.close(); return; }
+                            settled = true;
+                            clearTimeout(timer);
+                            brokerIdx = idx;
+                            activeSock = sock;
+                            callbacks.onReady && callbacks.onReady(idx, broker.name);
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            clearTimeout(timer);
+                            if (destroyed) return;
+                            if (!settled) {
+                                settled = true;
+                                tryNext();
+                            } else {
+                                if (activeSock === sock) activeSock = null;
+                                scheduleReconnect();
+                            }
+                        }
+                    });
+                    activeSock = sock;
+                }
+                tryNext();
+            }
+
+            function join(room, preferredIdx, cbs) {
+                destroy();
+                destroyed = false;
+                role = 'guest';
+                code = room;
+                callbacks = cbs || {};
+                const readyNames = new Set();
+                const started = new Set();
+
+                function openBroker(idx) {
+                    if (destroyed || peerConnected || started.has(idx)) return;
+                    started.add(idx);
+                    const broker = MQTT_BROKERS[idx];
+                    const cid = `sc_g_${myId}_${idx}`;
+                    const sock = createMqttSocket(broker, cid, topic(), {
+                        onReady: () => {
+                            if (destroyed || (peerConnected && activeSock !== sock)) { sock.close(); return; }
+                            readyNames.add(broker.name);
+                            pub(sock, { _from: myId, _sys: 'join' });
+                        },
+                        onText: (txt) => handleIncoming(txt, sock, idx),
+                        onClose: () => {
+                            if (destroyed) return;
+                            if (peerConnected && activeSock === sock) {
+                                activeSock = null;
+                                scheduleReconnect();
+                            }
+                        }
+                    });
+                    probeSocks.push(sock);
+                }
+
+                if (Number.isInteger(preferredIdx) && preferredIdx >= 0 && preferredIdx < MQTT_BROKERS.length) {
+                    openBroker(preferredIdx);
+                    setTimeout(() => {
+                        if (!destroyed && !peerConnected) {
+                            MQTT_BROKERS.forEach((_, i) => openBroker(i));
+                        }
+                    }, 1800);
+                } else {
+                    MQTT_BROKERS.forEach((_, i) => openBroker(i));
+                }
+
+                joinTimer = setInterval(() => {
+                    if (destroyed || peerConnected) return;
+                    probeSocks.forEach(s => { if (s.isReady()) pub(s, { _from: myId, _sys: 'join' }); });
+                }, 1000);
+
+                timeoutTimer = setTimeout(() => {
+                    if (destroyed || peerConnected) return;
+                    clearTimers();
+                    closeProbes(null);
+                    callbacks.onTimeout && callbacks.onTimeout([...readyNames]);
+                }, 12000);
+            }
+
+            function send(data) {
+                if (destroyed || !activeSock || !activeSock.isReady()) return false;
+                return pub(activeSock, { _from: myId, _seq: ++seq, data });
+            }
+
+            function ensureAlive() {
+                if (destroyed || !code) return;
+                if (peerConnected && (!activeSock || !activeSock.isReady())) {
+                    scheduleReconnect();
+                } else if (role === 'host' && (!activeSock || !activeSock.isReady())) {
+                    scheduleReconnect();
+                }
+            }
+
+            function destroy(sendBye = false) {
+                if (sendBye && activeSock && activeSock.isReady()) {
+                    pub(activeSock, { _from: myId, _sys: 'bye' });
+                }
+                destroyed = true;
+                peerConnected = false;
+                clearTimers();
+                closeProbes(null);
+                if (activeSock) { activeSock.close(); activeSock = null; }
+                seenSeq.clear();
+            }
+
+            return { host, join, send, destroy, ensureAlive, isConnected: () => peerConnected && !destroyed };
+        }
+
+        let gameMode = 'ai'; // 'ai' | 'pvp' | 'pvp2'
+        let maxUnlockedLevel = getSavedMaxLevel();
+        let currentLevel = Math.min(maxUnlockedLevel, 10);
+        let autoHintEnabled = loadStorage('schakenAutoHint', true);
+
+        // 2-Telefoon RoomLink status
+        let roomLink = null;
+        let preferredBrokerIdx = null;
+        let netRole = null; // 'host' (Wit) | 'guest' (Zwart) | null
+        let myColor = WHITE;
+        let roomCode = '';
+        let netConnected = false;
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && roomLink) roomLink.ensureAlive();
+        });
+
+        let state = null;
+        let legalMoves = [];
+        let gameActive = false;
+        let isAIThinking = false;
+        let pendingPromoMoves = null; // Array van 4 promotie-zetten wanneer gebruiker kiest
+
+        let selectedSquare = null; // { r, c }
+        let lastMoveFrom = null;
+        let lastMoveTo = null;
+        let showingAutoHint = false;
+        let suggestedMove = null; // { from, to } bij handmatige Tip
+        let capturedByWhite = []; // Lijst van geslagen zwarte stuktypes (abs)
+        let capturedByBlack = []; // Lijst van geslagen witte stuktypes (abs)
+        let positionCounts = new Map();
+        let resetConfirmArmed = false;
+
+        let aiTimer = null;
+        let hintTimer = null;
+        let endTimer = null;
+
+        function clearAllTimers() {
+            if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+            if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+            if (endTimer) { clearTimeout(endTimer); endTimer = null; }
+        }
+
+        function isBoardFlipped() {
+            return gameMode === 'pvp2' && netRole === 'guest';
+        }
+
+        function cleanupPeer() {
+            if (roomLink) {
+                roomLink.destroy(true);
+                roomLink = null;
+            }
+            netConnected = false;
+        }
+
+        function makeRoomCode() {
+            let s = '';
+            for (let i = 0; i < 4; i++) {
+                s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+            }
+            return s;
+        }
+
+        function getCleanBaseUrl() {
+            if (window.location.protocol === 'file:') return window.location.href.split('?')[0].split('#')[0];
+            return window.location.origin + window.location.pathname;
+        }
+
+        function renderHostQR(code, bIdx = null) {
+            const bParam = Number.isInteger(bIdx) ? `&b=${bIdx}` : '';
+            const joinUrl = `${getCleanBaseUrl()}?join=${code}${bParam}`;
+            const qrBox = document.getElementById('pvp2-qr-container');
+            qrBox.innerHTML = '';
+            try {
+                if (window.qrcode) {
+                    const qr = window.qrcode(0, 'M');
+                    qr.addData(joinUrl);
+                    qr.make();
+                    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4 });
+                }
+            } catch (e) { }
+        }
+
+        function sendNetMsg(obj) {
+            if (roomLink && roomLink.isConnected()) {
+                roomLink.send(obj);
+            }
+        }
+
+        // ============================================================
+        // 4. VOLLEDIGE SCHAAKREGELS ENGINE (FIDE: ROKADE, EN PASSANT, PROMOTIE, MAT, PAT)
+        // ============================================================
+        function isOnBoard(r, c) {
+            return r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE;
+        }
+
+        function createInitialState() {
+            const b = [
+                [-ROOK, -KNIGHT, -BISHOP, -QUEEN, -KING, -BISHOP, -KNIGHT, -ROOK],
+                [-PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN, -PAWN],
+                [0, 0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0, 0],
+                [PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN, PAWN],
+                [ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK]
+            ];
+            return {
+                board: b,
+                turn: WHITE,
+                castling: { wK: true, wQ: true, bK: true, bQ: true },
+                ep: null,
+                halfMoveClock: 0,
+                fullMoveNumber: 1
+            };
+        }
+
+        function cloneState(st) {
+            return {
+                board: st.board.map(row => row.slice()),
+                turn: st.turn,
+                castling: { ...st.castling },
+                ep: st.ep ? { r: st.ep.r, c: st.ep.c } : null,
+                halfMoveClock: st.halfMoveClock,
+                fullMoveNumber: st.fullMoveNumber
+            };
+        }
+
+        function getPositionKey(st) {
+            let s = '';
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    s += st.board[r][c] + ',';
+                }
+            }
+            const ca = (st.castling.wK ? 'K' : '') + (st.castling.wQ ? 'Q' : '') +
+                (st.castling.bK ? 'k' : '') + (st.castling.bQ ? 'q' : '');
+            const ep = st.ep ? `${st.ep.r}${st.ep.c}` : '-';
+            return `${s}|${st.turn}|${ca}|${ep}`;
+        }
+
+        function findKing(b, color) {
+            const target = color * KING;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    if (b[r][c] === target) return { r, c };
+                }
+            }
+            return null;
+        }
+
+        function isSquareAttacked(b, r, c, byColor) {
+            // Pionnen
+            const pawnRow = r + (byColor === WHITE ? 1 : -1);
+            if (pawnRow >= 0 && pawnRow < 8) {
+                if (c - 1 >= 0 && b[pawnRow][c - 1] === byColor * PAWN) return true;
+                if (c + 1 < 8 && b[pawnRow][c + 1] === byColor * PAWN) return true;
+            }
+
+            // Paarden
+            const kJumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+            const targetN = byColor * KNIGHT;
+            for (const [dr, dc] of kJumps) {
+                const nr = r + dr, nc = c + dc;
+                if (isOnBoard(nr, nc) && b[nr][nc] === targetN) return true;
+            }
+
+            // Koning
+            const targetK = byColor * KING;
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const nr = r + dr, nc = c + dc;
+                    if (isOnBoard(nr, nc) && b[nr][nc] === targetK) return true;
+                }
+            }
+
+            // Lopers & Dame (diagonaal)
+            const diagDirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+            const targetB = byColor * BISHOP;
+            const targetQ = byColor * QUEEN;
+            for (const [dr, dc] of diagDirs) {
+                let nr = r + dr, nc = c + dc;
+                while (isOnBoard(nr, nc)) {
+                    const v = b[nr][nc];
+                    if (v !== EMPTY) {
+                        if (v === targetB || v === targetQ) return true;
+                        break;
+                    }
+                    nr += dr;
+                    nc += dc;
+                }
+            }
+
+            // Torens & Dame (recht)
+            const orthoDirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+            const targetR = byColor * ROOK;
+            for (const [dr, dc] of orthoDirs) {
+                let nr = r + dr, nc = c + dc;
+                while (isOnBoard(nr, nc)) {
+                    const v = b[nr][nc];
+                    if (v !== EMPTY) {
+                        if (v === targetR || v === targetQ) return true;
+                        break;
+                    }
+                    nr += dr;
+                    nc += dc;
+                }
+            }
+
+            return false;
+        }
+
+        function isInCheck(b, color) {
+            const kingPos = findKing(b, color);
+            if (!kingPos) return false;
+            return isSquareAttacked(b, kingPos.r, kingPos.c, -color);
+        }
+
+        function applyMoveToState(st, move) {
+            const ns = cloneState(st);
+            const b = ns.board;
+            const piece = b[move.from.r][move.from.c];
+            const color = Math.sign(piece);
+            const type = Math.abs(piece);
+            const targetVal = b[move.to.r][move.to.c];
+            let capturedType = targetVal !== EMPTY ? Math.abs(targetVal) : 0;
+
+            b[move.from.r][move.from.c] = EMPTY;
+
+            // En passant slag
+            if (move.isEnPassant) {
+                const capR = move.from.r;
+                const capC = move.to.c;
+                capturedType = PAWN;
+                b[capR][capC] = EMPTY;
+            }
+
+            // Plaats stuk (of promotie-stuk)
+            const placedPiece = move.promo ? color * move.promo : piece;
+            b[move.to.r][move.to.c] = placedPiece;
+
+            // Rokade: verplaats ook de toren
+            if (move.castle === 'K') {
+                const row = color === WHITE ? 7 : 0;
+                b[row][5] = b[row][7];
+                b[row][7] = EMPTY;
+            } else if (move.castle === 'Q') {
+                const row = color === WHITE ? 7 : 0;
+                b[row][3] = b[row][0];
+                b[row][0] = EMPTY;
+            }
+
+            // Rokaderechten bijwerken
+            if (type === KING) {
+                if (color === WHITE) { ns.castling.wK = false; ns.castling.wQ = false; }
+                else { ns.castling.bK = false; ns.castling.bQ = false; }
+            }
+            if (move.from.r === 7 && move.from.c === 0) ns.castling.wQ = false;
+            if (move.from.r === 7 && move.from.c === 7) ns.castling.wK = false;
+            if (move.from.r === 0 && move.from.c === 0) ns.castling.bQ = false;
+            if (move.from.r === 0 && move.from.c === 7) ns.castling.bK = false;
+            if (move.to.r === 7 && move.to.c === 0) ns.castling.wQ = false;
+            if (move.to.r === 7 && move.to.c === 7) ns.castling.wK = false;
+            if (move.to.r === 0 && move.to.c === 0) ns.castling.bQ = false;
+            if (move.to.r === 0 && move.to.c === 7) ns.castling.bK = false;
+
+            // En passant doelvak bijwerken
+            if (type === PAWN && Math.abs(move.to.r - move.from.r) === 2) {
+                ns.ep = { r: (move.from.r + move.to.r) / 2, c: move.from.c };
+            } else {
+                ns.ep = null;
+            }
+
+            // 50-zettenklok
+            if (type === PAWN || capturedType > 0) {
+                ns.halfMoveClock = 0;
+            } else {
+                ns.halfMoveClock++;
+            }
+
+            if (color === BLACK) ns.fullMoveNumber++;
+            ns.turn = -color;
+
+            return { nextState: ns, capturedType };
+        }
+
+        function generatePseudoLegalMoves(st, color) {
+            const moves = [];
+            const b = st.board;
+
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const val = b[r][c];
+                    if (val === EMPTY || Math.sign(val) !== color) continue;
+                    const type = Math.abs(val);
+
+                    if (type === PAWN) {
+                        const dir = color === WHITE ? -1 : 1;
+                        const startRow = color === WHITE ? 6 : 1;
+                        const promoRow = color === WHITE ? 0 : 7;
+                        const r1 = r + dir;
+
+                        if (isOnBoard(r1, c) && b[r1][c] === EMPTY) {
+                            if (r1 === promoRow) {
+                                for (const p of [QUEEN, ROOK, BISHOP, KNIGHT]) {
+                                    moves.push({ from: { r, c }, to: { r: r1, c }, piece: val, captured: 0, promo: p });
+                                }
+                            } else {
+                                moves.push({ from: { r, c }, to: { r: r1, c }, piece: val, captured: 0 });
+                                const r2 = r + dir * 2;
+                                if (r === startRow && b[r2][c] === EMPTY) {
+                                    moves.push({ from: { r, c }, to: { r: r2, c }, piece: val, captured: 0 });
+                                }
+                            }
+                        }
+
+                        // Schuin slaan + En Passant
+                        for (const dc of [-1, 1]) {
+                            const nc = c + dc;
+                            if (!isOnBoard(r1, nc)) continue;
+                            const target = b[r1][nc];
+                            if (target !== EMPTY && Math.sign(target) === -color) {
+                                const capT = Math.abs(target);
+                                if (r1 === promoRow) {
+                                    for (const p of [QUEEN, ROOK, BISHOP, KNIGHT]) {
+                                        moves.push({ from: { r, c }, to: { r: r1, c: nc }, piece: val, captured: capT, promo: p });
+                                    }
+                                } else {
+                                    moves.push({ from: { r, c }, to: { r: r1, c: nc }, piece: val, captured: capT });
+                                }
+                            } else if (st.ep && st.ep.r === r1 && st.ep.c === nc) {
+                                moves.push({ from: { r, c }, to: { r: r1, c: nc }, piece: val, captured: PAWN, isEnPassant: true });
+                            }
+                        }
+                    } else if (type === KNIGHT) {
+                        const jumps = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+                        for (const [dr, dc] of jumps) {
+                            const nr = r + dr, nc = c + dc;
+                            if (!isOnBoard(nr, nc)) continue;
+                            const target = b[nr][nc];
+                            if (target === EMPTY || Math.sign(target) === -color) {
+                                moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece: val, captured: Math.abs(target) });
+                            }
+                        }
+                    } else if (type === BISHOP || type === ROOK || type === QUEEN) {
+                        const dirs = type === BISHOP
+                            ? [[-1, -1], [-1, 1], [1, -1], [1, 1]]
+                            : type === ROOK
+                                ? [[-1, 0], [1, 0], [0, -1], [0, 1]]
+                                : [[-1, -1], [-1, 1], [1, -1], [1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]];
+                        for (const [dr, dc] of dirs) {
+                            let nr = r + dr, nc = c + dc;
+                            while (isOnBoard(nr, nc)) {
+                                const target = b[nr][nc];
+                                if (target === EMPTY) {
+                                    moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece: val, captured: 0 });
+                                } else {
+                                    if (Math.sign(target) === -color) {
+                                        moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece: val, captured: Math.abs(target) });
+                                    }
+                                    break;
+                                }
+                                nr += dr;
+                                nc += dc;
+                            }
+                        }
+                    } else if (type === KING) {
+                        for (let dr = -1; dr <= 1; dr++) {
+                            for (let dc = -1; dc <= 1; dc++) {
+                                if (dr === 0 && dc === 0) continue;
+                                const nr = r + dr, nc = c + dc;
+                                if (!isOnBoard(nr, nc)) continue;
+                                const target = b[nr][nc];
+                                if (target === EMPTY || Math.sign(target) === -color) {
+                                    moves.push({ from: { r, c }, to: { r: nr, c: nc }, piece: val, captured: Math.abs(target) });
+                                }
+                            }
+                        }
+
+                        // Rokade (Koning mag niet schaak staan en niet over/op aangevallen vakken)
+                        const row = color === WHITE ? 7 : 0;
+                        if (r === row && c === 4 && !isSquareAttacked(b, row, 4, -color)) {
+                            const canK = color === WHITE ? st.castling.wK : st.castling.bK;
+                            const canQ = color === WHITE ? st.castling.wQ : st.castling.bQ;
+                            if (canK && b[row][7] === color * ROOK &&
+                                b[row][5] === EMPTY && b[row][6] === EMPTY &&
+                                !isSquareAttacked(b, row, 5, -color) &&
+                                !isSquareAttacked(b, row, 6, -color)) {
+                                moves.push({ from: { r: row, c: 4 }, to: { r: row, c: 6 }, piece: val, captured: 0, castle: 'K' });
+                            }
+                            if (canQ && b[row][0] === color * ROOK &&
+                                b[row][1] === EMPTY && b[row][2] === EMPTY && b[row][3] === EMPTY &&
+                                !isSquareAttacked(b, row, 3, -color) &&
+                                !isSquareAttacked(b, row, 2, -color)) {
+                                moves.push({ from: { r: row, c: 4 }, to: { r: row, c: 2 }, piece: val, captured: 0, castle: 'Q' });
+                            }
+                        }
+                    }
+                }
+            }
+            return moves;
+        }
+
+        function generateLegalMoves(st, color = st.turn) {
+            const pseudo = generatePseudoLegalMoves(st, color);
+            const legal = [];
+            for (const mv of pseudo) {
+                const { nextState } = applyMoveToState(st, mv);
+                if (!isInCheck(nextState.board, color)) {
+                    legal.push(mv);
+                }
+            }
+            return legal;
+        }
+
+        function isInsufficientMaterial(b) {
+            const minors = [];
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const v = b[r][c];
+                    if (v === EMPTY) continue;
+                    const t = Math.abs(v);
+                    if (t === PAWN || t === ROOK || t === QUEEN) return false;
+                    if (t === BISHOP || t === KNIGHT) {
+                        minors.push({ t, sqColor: (r + c) % 2 });
+                    }
+                }
+            }
+            if (minors.length <= 1) return true; // K vs K, K+B vs K, K+N vs K
+            if (minors.length === 2 && minors[0].t === BISHOP && minors[1].t === BISHOP && minors[0].sqColor === minors[1].sqColor) {
+                return true; // Alleen lopers op dezelfde veldkleur
+            }
+            return false;
+        }
+
+        // ============================================================
+        // 5. AI TEGENSTANDER (10 NIVEAUS + ALPHA-BETA + QUIESCENCE)
+        // ============================================================
+        const PIECE_VAL = [0, 100, 320, 330, 500, 900, 20000];
+
+        // Piece-Square Tables (vanuit Wit gezien; voor Zwart spiegelen we de rij)
+        const PST = {
+            [PAWN]: [
+                [0, 0, 0, 0, 0, 0, 0, 0],
+                [50, 50, 50, 50, 50, 50, 50, 50],
+                [12, 12, 20, 30, 30, 20, 12, 12],
+                [5, 5, 10, 26, 26, 10, 5, 5],
+                [0, 0, 0, 22, 22, 0, 0, 0],
+                [5, -4, -8, 0, 0, -8, -4, 5],
+                [5, 10, 10, -18, -18, 10, 10, 5],
+                [0, 0, 0, 0, 0, 0, 0, 0]
+            ],
+            [KNIGHT]: [
+                [-45, -35, -25, -25, -25, -25, -35, -45],
+                [-35, -18, 0, 4, 4, 0, -18, -35],
+                [-25, 4, 12, 16, 16, 12, 4, -25],
+                [-25, 6, 16, 22, 22, 16, 6, -25],
+                [-25, 4, 16, 22, 22, 16, 4, -25],
+                [-25, 6, 12, 16, 16, 12, 6, -25],
+                [-35, -18, 0, 6, 6, 0, -18, -35],
+                [-45, -35, -25, -25, -25, -25, -35, -45]
+            ],
+            [BISHOP]: [
+                [-20, -10, -10, -10, -10, -10, -10, -20],
+                [-10, 0, 0, 0, 0, 0, 0, -10],
+                [-10, 0, 8, 12, 12, 8, 0, -10],
+                [-10, 6, 8, 12, 12, 8, 6, -10],
+                [-10, 0, 12, 12, 12, 12, 0, -10],
+                [-10, 10, 10, 10, 10, 10, 10, -10],
+                [-10, 6, 0, 0, 0, 0, 6, -10],
+                [-20, -10, -10, -10, -10, -10, -10, -20]
+            ],
+            [ROOK]: [
+                [0, 0, 2, 4, 4, 2, 0, 0],
+                [6, 12, 12, 12, 12, 12, 12, 6],
+                [-4, 0, 0, 0, 0, 0, 0, -4],
+                [-4, 0, 0, 0, 0, 0, 0, -4],
+                [-4, 0, 0, 0, 0, 0, 0, -4],
+                [-4, 0, 0, 0, 0, 0, 0, -4],
+                [-4, 0, 0, 0, 0, 0, 0, -4],
+                [0, 0, 4, 8, 8, 4, 0, 0]
+            ],
+            [QUEEN]: [
+                [-20, -10, -10, -5, -5, -10, -10, -20],
+                [-10, 0, 0, 0, 0, 0, 0, -10],
+                [-10, 0, 6, 6, 6, 6, 0, -10],
+                [-5, 0, 6, 6, 6, 6, 0, -5],
+                [0, 0, 6, 6, 6, 6, 0, -5],
+                [-10, 4, 6, 6, 6, 6, 0, -10],
+                [-10, 0, 4, 0, 0, 0, 0, -10],
+                [-20, -10, -10, -5, -5, -10, -10, -20]
+            ],
+            [KING]: [
+                [-30, -40, -40, -50, -50, -40, -40, -30],
+                [-30, -40, -40, -50, -50, -40, -40, -30],
+                [-30, -40, -40, -50, -50, -40, -40, -30],
+                [-30, -40, -40, -50, -50, -40, -40, -30],
+                [-20, -30, -30, -40, -40, -30, -30, -20],
+                [-10, -20, -20, -20, -20, -20, -20, -10],
+                [18, 20, 0, 0, 0, 0, 20, 18],
+                [20, 32, 12, 0, 0, 12, 32, 20]
+            ]
+        };
+
+        // Positieve score = gunstig voor `perspectiveColor`
+        function evaluateStateFor(st, perspectiveColor, positional) {
+            const b = st.board;
+            let whiteScore = 0;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const v = b[r][c];
+                    if (v === EMPTY) continue;
+                    const t = Math.abs(v);
+                    const base = PIECE_VAL[t];
+                    if (v > 0) {
+                        whiteScore += base + (positional ? PST[t][r][c] : 0);
+                    } else {
+                        whiteScore -= base + (positional ? PST[t][7 - r][c] : 0);
+                    }
+                }
+            }
+            return perspectiveColor === WHITE ? whiteScore : -whiteScore;
+        }
+
+        function scoreMoveOrdering(mv) {
+            let s = 0;
+            if (mv.captured) {
+                s += 10 * PIECE_VAL[mv.captured] - PIECE_VAL[Math.abs(mv.piece)];
+            }
+            if (mv.promo) s += PIECE_VAL[mv.promo];
+            if (mv.castle) s += 65;
+            // Licht voordeel voor centrum
+            const centerDist = Math.abs(3.5 - mv.to.r) + Math.abs(3.5 - mv.to.c);
+            s += (7 - centerDist) * 2;
+            return s;
+        }
+
+        function chooseBestMove(st, color, cfg) {
+            const moves = generateLegalMoves(st, color);
+            if (moves.length === 0) return null;
+            if (moves.length === 1) return moves[0];
+
+            if (cfg.randomChance > 0 && Math.random() < cfg.randomChance) {
+                // Kies op niveau 1–3 af en toe gewoon een leuke willekeurige zet
+                return moves[Math.floor(Math.random() * moves.length)];
+            }
+
+            const deadline = performance.now() + (cfg.timeMs || 360);
+            let timedOut = false;
+            let nodes = 0;
+
+            function quiescence(curSt, alpha, beta, qDepth) {
+                nodes++;
+                if ((nodes & 127) === 0 && performance.now() > deadline) {
+                    timedOut = true;
+                    return evaluateStateFor(curSt, curSt.turn, cfg.positional);
+                }
+                const standPat = evaluateStateFor(curSt, curSt.turn, cfg.positional);
+                if (qDepth <= 0) return standPat;
+                if (standPat >= beta) return beta;
+                if (standPat > alpha) alpha = standPat;
+
+                const all = generateLegalMoves(curSt, curSt.turn);
+                const caps = all.filter(m => m.captured > 0 || m.promo);
+                caps.sort((a, b) => scoreMoveOrdering(b) - scoreMoveOrdering(a));
+
+                for (const mv of caps) {
+                    const { nextState } = applyMoveToState(curSt, mv);
+                    const score = -quiescence(nextState, -beta, -alpha, qDepth - 1);
+                    if (timedOut) break;
+                    if (score >= beta) return beta;
+                    if (score > alpha) alpha = score;
+                }
+                return alpha;
+            }
+
+            function negamax(curSt, depth, alpha, beta) {
+                nodes++;
+                if ((nodes & 127) === 0 && performance.now() > deadline) {
+                    timedOut = true;
+                    return evaluateStateFor(curSt, curSt.turn, cfg.positional);
+                }
+
+                const curMoves = generateLegalMoves(curSt, curSt.turn);
+                if (curMoves.length === 0) {
+                    if (isInCheck(curSt.board, curSt.turn)) {
+                        return -30000 - depth * 50; // Schaakmat (hoe sneller hoe beter)
+                    }
+                    return 0; // Pat
+                }
+                if (curSt.halfMoveClock >= 100 || isInsufficientMaterial(curSt.board)) {
+                    return 0;
+                }
+                if (depth === 0) {
+                    return cfg.quiesce
+                        ? quiescence(curSt, alpha, beta, 3)
+                        : evaluateStateFor(curSt, curSt.turn, cfg.positional);
+                }
+
+                curMoves.sort((a, b) => scoreMoveOrdering(b) - scoreMoveOrdering(a));
+
+                let best = -Infinity;
+                for (const mv of curMoves) {
+                    const { nextState } = applyMoveToState(curSt, mv);
+                    const score = -negamax(nextState, depth - 1, -beta, -alpha);
+                    if (score > best) best = score;
+                    if (best > alpha) alpha = best;
+                    if (alpha >= beta || timedOut) break;
+                }
+                return best;
+            }
+
+            moves.sort((a, b) => scoreMoveOrdering(b) - scoreMoveOrdering(a));
+
+            let bestMove = moves[0];
+            let bestScore = -Infinity;
+
+            // Iteratieve verdieping zodat zelfs niveau 10 altijd vloeiend blijft binnen timeMs
+            const maxDepth = Math.max(1, cfg.depth);
+            for (let d = 1; d <= maxDepth; d++) {
+                let iterBestMove = moves[0];
+                let iterBestScore = -Infinity;
+                let bestRaw = -Infinity;
+                const useJitter = d === maxDepth && cfg.jitter > 0;
+                const jitterMargin = useJitter ? cfg.jitter * 2 : 0;
+
+                for (const mv of moves) {
+                    const { nextState } = applyMoveToState(st, mv);
+                    const cutFloor = bestRaw === -Infinity ? -Infinity : (bestRaw - jitterMargin);
+                    const childBeta = cutFloor === -Infinity ? Infinity : -cutFloor;
+                    const raw = -negamax(nextState, d - 1, -Infinity, childBeta);
+                    if (timedOut) break;
+                    if (cutFloor !== -Infinity && raw <= cutFloor) continue;
+
+                    if (raw > bestRaw) bestRaw = raw;
+                    const sc = useJitter ? raw + (Math.random() - 0.5) * jitterMargin : raw;
+                    if (sc > iterBestScore) {
+                        iterBestScore = sc;
+                        iterBestMove = mv;
+                    }
+                }
+
+                if (!timedOut) {
+                    bestMove = iterBestMove;
+                    bestScore = iterBestScore;
+                    // Zet de beste zet vooraan voor de volgende diepte
+                    const idx = moves.indexOf(bestMove);
+                    if (idx > 0) {
+                        moves.splice(idx, 1);
+                        moves.unshift(bestMove);
+                    }
+                } else {
+                    break;
+                }
+            }
+
+            return bestMove;
+        }
+
+        // ============================================================
+        // 6. SPELFLOW, ZETTEN & PROMOTIE
+        // ============================================================
+        function startGame() {
+            clearAllTimers();
+            stopFireworks();
+
+            state = createInitialState();
+            gameActive = true;
+            isAIThinking = false;
+            pendingPromoMoves = null;
+            selectedSquare = null;
+            lastMoveFrom = null;
+            lastMoveTo = null;
+            showingAutoHint = false;
+            suggestedMove = null;
+            capturedByWhite = [];
+            capturedByBlack = [];
+            positionCounts = new Map();
+            recordPosition(state);
+
+            hideAllOverlays();
+            updateOpponentHeader();
+            prepareTurn();
+        }
+
+        function recordPosition(st) {
+            const key = getPositionKey(st);
+            const cnt = (positionCounts.get(key) || 0) + 1;
+            positionCounts.set(key, cnt);
+            return cnt;
+        }
+
+        function prepareTurn() {
+            selectedSquare = null;
+            showingAutoHint = false;
+            suggestedMove = null;
+            pendingPromoMoves = null;
+
+            legalMoves = generateLegalMoves(state, state.turn);
+            const inCheck = isInCheck(state.board, state.turn);
+
+            updateScoreboard();
+
+            // Check schaakmat / pat / remise
+            if (legalMoves.length === 0) {
+                if (inCheck) {
+                    finishGame(state.turn === WHITE ? 'black_wins' : 'white_wins', 'checkmate');
+                } else {
+                    finishGame('draw', 'stalemate');
+                }
+                return;
+            }
+
+            if (isInsufficientMaterial(state.board)) {
+                finishGame('draw', 'material');
+                return;
+            }
+            if (state.halfMoveClock >= 100) {
+                finishGame('draw', 'fifty');
+                return;
+            }
+            if ((positionCounts.get(getPositionKey(state)) || 0) >= 3) {
+                finishGame('draw', 'repetition');
+                return;
+            }
+
+            renderBoard();
+            updateStatusBanner();
+
+            if (gameMode === 'ai' && state.turn === BLACK) {
+                isAIThinking = true;
+                aiTimer = setTimeout(runAITurn, 560);
+            } else {
+                isAIThinking = false;
+                scheduleHintTimer();
+            }
+        }
+
+        function isHumanTurn() {
+            if (!gameActive || isAIThinking || pendingPromoMoves) return false;
+            if (gameMode === 'pvp') return true;
+            if (gameMode === 'pvp2') return netConnected && state.turn === myColor;
+            return state.turn === WHITE;
+        }
+
+        function getMovesFromSelected() {
+            if (!selectedSquare || !isHumanTurn()) return [];
+            return legalMoves.filter(m => m.from.r === selectedSquare.r && m.from.c === selectedSquare.c);
+        }
+
+        function handleBoardTap(r, c) {
+            if (!isHumanTurn()) return;
+
+            showingAutoHint = false;
+            suggestedMove = null;
+            clearTimeout(hintTimer);
+
+            // 1. Check of gebruiker op een geldig doelvakje tikt
+            if (selectedSquare) {
+                const matching = legalMoves.filter(m =>
+                    m.from.r === selectedSquare.r &&
+                    m.from.c === selectedSquare.c &&
+                    m.to.r === r &&
+                    m.to.c === c
+                );
+                if (matching.length > 0) {
+                    if (matching.length > 1 && matching[0].promo) {
+                        openPromotionModal(matching);
+                    } else {
+                        executeHumanMove(matching[0]);
+                    }
+                    return;
+                }
+            }
+
+            // 2. Anders: check of gebruiker op een eigen stuk tikt
+            const val = state.board[r][c];
+            if (val !== EMPTY && Math.sign(val) === state.turn) {
+                const pieceMoves = legalMoves.filter(m => m.from.r === r && m.from.c === c);
+                if (pieceMoves.length === 0) {
+                    SoundFX.nudge();
+                    shakePieceAt(r, c);
+                    const subEl = document.getElementById('status-sub');
+                    if (isInCheck(state.board, state.turn)) {
+                        subEl.textContent = '⚠️ Je koning staat schaak! Red eerst je koning!';
+                    } else {
+                        const pseudo = generatePseudoLegalMoves(state, state.turn).some(m => m.from.r === r && m.from.c === c);
+                        subEl.textContent = pseudo
+                            ? '🛡️ Dit stuk beschermt jouw koning! Kies een ander stuk.'
+                            : 'Dit stuk zit ingesloten. Kies een ander stuk!';
+                    }
+                    scheduleHintTimer();
+                    return;
+                }
+
+                // Deselecteer als gebruiker nogmaals op hetzelfde stuk tikt
+                if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
+                    selectedSquare = null;
+                    renderBoard();
+                    updateStatusBanner();
+                    scheduleHintTimer();
+                    return;
+                }
+
+                SoundFX.select();
+                selectedSquare = { r, c };
+                renderBoard();
+                updateStatusBanner();
+                return;
+            }
+
+            // Tik op een ander leeg of vijandelijk vakje: deselecteer
+            if (selectedSquare) {
+                selectedSquare = null;
+                renderBoard();
+                updateStatusBanner();
+                scheduleHintTimer();
+            }
+        }
+
+        function openPromotionModal(promoMoves) {
+            pendingPromoMoves = promoMoves;
+            const grid = document.getElementById('promo-grid');
+            grid.innerHTML = '';
+            const color = state.turn;
+            const order = [QUEEN, ROOK, BISHOP, KNIGHT];
+
+            order.forEach(pieceType => {
+                const mv = promoMoves.find(m => m.promo === pieceType);
+                if (!mv) return;
+                const info = PIECE_INFO[pieceType];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'promo-btn' + (pieceType === QUEEN ? ' recommended' : '');
+                btn.innerHTML = `
+                    <span class="promo-piece-wrap">${getPieceSvg(color * pieceType)}</span>
+                    <span class="promo-label">${info.name}${pieceType === QUEEN ? ' ⭐' : ''}</span>
+                    <span class="promo-pts">${info.pts} punten</span>
+                `;
+                btn.addEventListener('click', () => {
+                    document.getElementById('promo-overlay').classList.add('hidden');
+                    pendingPromoMoves = null;
+                    executeHumanMove(mv);
+                });
+                grid.appendChild(btn);
+            });
+
+            SoundFX.promote();
+            document.getElementById('promo-overlay').classList.remove('hidden');
+        }
+
+        function executeHumanMove(move) {
+            if (gameMode === 'pvp2') {
+                sendNetMsg({
+                    type: 'move',
+                    from: { ...move.from },
+                    to: { ...move.to },
+                    promo: move.promo || null
+                });
+            }
+            commitMove(move);
+        }
+
+        function handleRemoteMove(msg) {
+            if (gameMode !== 'pvp2' || !gameActive || state.turn === myColor) return;
+            if (!msg.from || !msg.to) return;
+            const matched = legalMoves.find(m =>
+                m.from.r === msg.from.r &&
+                m.from.c === msg.from.c &&
+                m.to.r === msg.to.r &&
+                m.to.c === msg.to.c &&
+                ((!m.promo && !msg.promo) || m.promo === msg.promo)
+            );
+            if (!matched) return;
+            commitMove(matched);
+        }
+
+        function commitMove(move) {
+            const moverColor = state.turn;
+            const { nextState, capturedType } = applyMoveToState(state, move);
+            state = nextState;
+            lastMoveFrom = { ...move.from };
+            lastMoveTo = { ...move.to };
+
+            if (capturedType > 0) {
+                if (moverColor === WHITE) capturedByWhite.push(capturedType);
+                else capturedByBlack.push(capturedType);
+                capturedByWhite.sort((a, b) => b - a);
+                capturedByBlack.sort((a, b) => b - a);
+            }
+
+            recordPosition(state);
+
+            const oppInCheck = isInCheck(state.board, state.turn);
+            if (oppInCheck) {
+                SoundFX.check();
+            } else if (move.promo) {
+                SoundFX.promote();
+            } else if (move.castle) {
+                SoundFX.castle();
+            } else if (capturedType > 0) {
+                SoundFX.capture();
+            } else {
+                SoundFX.move();
+            }
+
+            prepareTurn();
+        }
+
+        function runAITurn() {
+            if (!gameActive || state.turn !== BLACK) return;
+            const cfg = LEVELS[currentLevel - 1];
+            const move = chooseBestMove(state, BLACK, cfg);
+            if (!move) {
+                if (isInCheck(state.board, BLACK)) finishGame('white_wins', 'checkmate');
+                else finishGame('draw', 'stalemate');
+                return;
+            }
+            isAIThinking = false;
+            commitMove(move);
+        }
+
+        function finishGame(outcome, reason = 'checkmate') {
+            gameActive = false;
+            isAIThinking = false;
+            pendingPromoMoves = null;
+            clearAllTimers();
+            renderBoard();
+            updateScoreboard();
+
+            const endEmoji = document.getElementById('end-emoji');
+            const endTitle = document.getElementById('end-title');
+            const endSub = document.getElementById('end-subtitle');
+            const endTip = document.getElementById('end-tip');
+            const btnPrimary = document.getElementById('btn-end-primary');
+            const btnSecondary = document.getElementById('btn-end-secondary');
+
+            if (outcome === 'draw') {
+                SoundFX.promote();
+                endEmoji.textContent = '🤝';
+                endTitle.textContent = reason === 'stalemate' ? 'Gelijkspel (Pat)!' : 'Gelijkspel (Remise)!';
+                endSub.textContent = 'Jullie waren precies even sterk!';
+                endTip.textContent = reason === 'stalemate'
+                    ? 'De koning stond niet schaak, maar er was geen enkele geldige zet meer over.'
+                    : reason === 'material'
+                        ? 'Er zijn te weinig stukken over om nog schaakmat te zetten.'
+                        : reason === 'repetition'
+                            ? 'Dezelfde stelling kwam 3 keer voor — dat is officieel remise!'
+                            : 'Na 50 zetten zonder slaan of pionzet is het gelijkspel.';
+                btnPrimary.textContent = '🔄 Nieuw potje';
+                btnPrimary.onclick = () => requestRestartGame();
+                btnSecondary.style.display = 'none';
+            } else if (gameMode === 'pvp') {
+                SoundFX.win();
+                startFireworks();
+                const whiteWon = outcome === 'white_wins';
+                endEmoji.textContent = '🏆';
+                endTitle.textContent = whiteWon ? 'Schaakmat! Wit wint!' : 'Schaakmat! Zwart wint!';
+                endSub.textContent = 'Wat een spannend potje schaken!';
+                endTip.textContent = whiteWon
+                    ? '⚪ Wit is de schaakkampioen van dit potje!'
+                    : '⚫ Zwart is de schaakkampioen van dit potje!';
+                btnPrimary.textContent = '🔄 Nog een potje samen!';
+                btnPrimary.onclick = () => startGame();
+                btnSecondary.style.display = 'none';
+            } else if (gameMode === 'pvp2') {
+                const iWon = (outcome === 'white_wins' && myColor === WHITE) || (outcome === 'black_wins' && myColor === BLACK);
+                if (iWon) {
+                    SoundFX.win();
+                    startFireworks();
+                    endEmoji.textContent = '🏆';
+                    endTitle.textContent = 'SCHAAKMAT! GEWONNEN!';
+                    endSub.textContent = 'Wat een spannend potje op 2 telefoons!';
+                    endTip.textContent = myColor === WHITE
+                        ? '⚪ Jij (Wit) bent de schaakkampioen van dit potje!'
+                        : '⚫ Jij (Zwart) bent de schaakkampioen van dit potje!';
+                } else {
+                    SoundFX.lose();
+                    endEmoji.textContent = '💪';
+                    endTitle.textContent = 'Goed gespeeld!';
+                    endSub.textContent = outcome === 'white_wins'
+                        ? '⚪ Wit (Telefoon 1) zette schaakmat!'
+                        : '⚫ Zwart (Telefoon 2) zette schaakmat!';
+                    endTip.textContent = ENCOURAGING_TIPS[Math.floor(Math.random() * ENCOURAGING_TIPS.length)];
+                }
+                btnPrimary.textContent = '🔄 Nog een potje samen!';
+                btnPrimary.onclick = () => requestRestartGame();
+                btnSecondary.style.display = 'none';
+            } else if (outcome === 'white_wins') {
+                SoundFX.win();
+                startFireworks();
+                const lvlCfg = LEVELS[currentLevel - 1];
+                let unlockedNew = false;
+                if (currentLevel === maxUnlockedLevel && maxUnlockedLevel < 10) {
+                    maxUnlockedLevel++;
+                    saveStorage('schakenMaxLevel', maxUnlockedLevel);
+                    unlockedNew = true;
+                }
+                endEmoji.textContent = currentLevel === 10 ? '👑' : '🏆';
+                endTitle.textContent = currentLevel === 10 ? 'SCHAAK-KAMPIOEN!' : 'SCHAAKMAT! GEWONNEN!';
+                endSub.textContent = `Je hebt ${lvlCfg.emoji} ${lvlCfg.name} (Niveau ${currentLevel}) verslagen!`;
+                if (unlockedNew) {
+                    const nextCfg = LEVELS[maxUnlockedLevel - 1];
+                    endTip.textContent = `🎉 Nieuw niveau vrijgespeeld: Niveau ${maxUnlockedLevel} — ${nextCfg.emoji} ${nextCfg.name}!`;
+                    btnPrimary.textContent = `▶ Speel Niveau ${maxUnlockedLevel}!`;
+                    btnPrimary.onclick = () => {
+                        currentLevel = maxUnlockedLevel;
+                        startGame();
+                    };
+                    btnSecondary.style.display = 'block';
+                    btnSecondary.textContent = `🔄 Nog een keer Niveau ${currentLevel}`;
+                    btnSecondary.onclick = () => startGame();
+                } else if (currentLevel < 10) {
+                    endTip.textContent = 'Knap gespeeld! Klaar voor het volgende niveau?';
+                    btnPrimary.textContent = `▶ Naar Niveau ${currentLevel + 1}!`;
+                    btnPrimary.onclick = () => {
+                        currentLevel = Math.min(10, currentLevel + 1);
+                        startGame();
+                    };
+                    btnSecondary.style.display = 'block';
+                    btnSecondary.textContent = '🔄 Dit niveau opnieuw';
+                    btnSecondary.onclick = () => startGame();
+                } else {
+                    endTip.textContent = '🏅 Ongelofelijk! Je hebt alle 10 schaakniveaus uitgespeeld!';
+                    btnPrimary.textContent = '🔄 Nog een keer tegen de Grootmeester';
+                    btnPrimary.onclick = () => startGame();
+                    btnSecondary.style.display = 'none';
+                }
+            } else {
+                SoundFX.lose();
+                endEmoji.textContent = '💪';
+                endTitle.textContent = 'Goed geprobeerd!';
+                endSub.textContent = `${LEVELS[currentLevel - 1].emoji} ${LEVELS[currentLevel - 1].name} zette schaakmat.`;
+                endTip.textContent = ENCOURAGING_TIPS[Math.floor(Math.random() * ENCOURAGING_TIPS.length)];
+                btnPrimary.textContent = '🔄 Probeer opnieuw!';
+                btnPrimary.onclick = () => startGame();
+                btnSecondary.style.display = 'none';
+            }
+
+            endTimer = setTimeout(() => {
+                document.getElementById('end-overlay').classList.remove('hidden');
+            }, outcome === 'white_wins' || gameMode === 'pvp' || gameMode === 'pvp2' ? 900 : 550);
+        }
+
+        function requestRestartGame() {
+            if (gameMode === 'pvp2') {
+                if (!netConnected) {
+                    openStartMenu();
+                    return;
+                }
+                sendNetMsg({ type: 'restartGame' });
+            }
+            startGame();
+        }
+
+        // ============================================================
+        // 7. RENDERING, HINTS & HUD
+        // ============================================================
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            const destMoves = getMovesFromSelected();
+            const destMap = new Map();
+            for (const m of destMoves) {
+                const k = `${m.to.r},${m.to.c}`;
+                if (!destMap.has(k)) destMap.set(k, m);
+            }
+
+            const hintStarts = new Set();
+            if (isHumanTurn() && showingAutoHint && !selectedSquare) {
+                for (const m of legalMoves) {
+                    hintStarts.add(`${m.from.r},${m.from.c}`);
+                }
+            }
+
+            const checkedKing = (state && isInCheck(state.board, state.turn))
+                ? findKing(state.board, state.turn)
+                : null;
+
+            const flipped = isBoardFlipped();
+            const canSelectShow = isHumanTurn();
+
+            for (let vr = 0; vr < BOARD_SIZE; vr++) {
+                for (let vc = 0; vc < BOARD_SIZE; vc++) {
+                    const r = flipped ? BOARD_SIZE - 1 - vr : vr;
+                    const c = flipped ? BOARD_SIZE - 1 - vc : vc;
+                    const cell = document.createElement('div');
+                    const isLight = (r + c) % 2 === 0;
+                    cell.className = `cell ${isLight ? 'light-cell' : 'dark-cell'}`;
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    cell.setAttribute('role', 'button');
+                    cell.setAttribute('tabindex', '0');
+
+                    if (lastMoveFrom && lastMoveFrom.r === r && lastMoveFrom.c === c) {
+                        cell.classList.add('last-move-from');
+                    }
+                    if (lastMoveTo && lastMoveTo.r === r && lastMoveTo.c === c) {
+                        cell.classList.add('last-move-to');
+                    }
+
+                    if (checkedKing && checkedKing.r === r && checkedKing.c === c) {
+                        cell.classList.add('in-check');
+                    }
+
+                    const isSel = canSelectShow && selectedSquare && selectedSquare.r === r && selectedSquare.c === c;
+                    if (isSel) {
+                        cell.classList.add('selected-cell');
+                    }
+
+                    const destMv = destMap.get(`${r},${c}`);
+                    if (destMv) {
+                        cell.classList.add('valid-dest');
+                        if (destMv.captured > 0 || destMv.isEnPassant) cell.classList.add('is-capture-dest');
+                        if (destMv.castle) cell.classList.add('is-castle-dest');
+                    } else if (hintStarts.has(`${r},${c}`)) {
+                        cell.classList.add('hint-source');
+                    }
+
+                    if (suggestedMove && canSelectShow) {
+                        if (suggestedMove.from.r === r && suggestedMove.from.c === c) cell.classList.add('hint-source');
+                        if (suggestedMove.to.r === r && suggestedMove.to.c === c) cell.classList.add('hint-dest');
+                    }
+
+                    // Coördinaten op linker- en onderrand van het bord
+                    if (vc === 0) {
+                        const rankEl = document.createElement('span');
+                        rankEl.className = 'coord-rank';
+                        rankEl.textContent = String(8 - r);
+                        cell.appendChild(rankEl);
+                    }
+                    if (vr === 7) {
+                        const fileEl = document.createElement('span');
+                        fileEl.className = 'coord-file';
+                        fileEl.textContent = FILES[c];
+                        cell.appendChild(fileEl);
+                    }
+
+                    const val = state.board[r][c];
+                    const sqName = `${FILES[c]}${8 - r}`;
+                    const pieceDesc = val !== EMPTY
+                        ? ` ${val > 0 ? 'witte' : 'zwarte'} ${PIECE_INFO[Math.abs(val)].name}`
+                        : destMv ? ' geldig doelvak' : ' leeg';
+                    cell.setAttribute('aria-label', `Vak ${sqName}${pieceDesc}`);
+
+                    cell.addEventListener('click', () => handleBoardTap(r, c));
+                    cell.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleBoardTap(r, c);
+                        }
+                    });
+
+                    if (val !== EMPTY) {
+                        const piece = document.createElement('div');
+                        piece.className = 'piece' + (isSel ? ' selected' : '');
+                        piece.innerHTML = getPieceSvg(val);
+                        cell.appendChild(piece);
+                    }
+
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function shakePieceAt(r, c) {
+            const piece = document.querySelector(`#board .cell[data-r="${r}"][data-c="${c}"] .piece`);
+            if (!piece) return;
+            piece.classList.remove('shake');
+            void piece.offsetWidth;
+            piece.classList.add('shake');
+        }
+
+        function updateOpponentHeader() {
+            const avatar = document.getElementById('hud-avatar');
+            const kicker = document.getElementById('hud-kicker');
+            const name = document.getElementById('hud-opponent');
+            const labelWhite = document.getElementById('label-white');
+            const labelBlack = document.getElementById('label-black');
+
+            if (gameMode === 'pvp') {
+                avatar.textContent = '👥';
+                kicker.textContent = 'Samen op 1 scherm';
+                name.textContent = 'Wit vs. Zwart';
+                labelWhite.textContent = 'Speler 1';
+                labelBlack.textContent = 'Speler 2';
+            } else if (gameMode === 'pvp2') {
+                avatar.textContent = '📱';
+                kicker.textContent = roomCode ? `2 Telefoons · Kamer ${roomCode}` : '2 Telefoons';
+                name.textContent = myColor === WHITE ? 'Jij bent Wit ⚪' : 'Jij bent Zwart ⚫';
+                labelWhite.textContent = myColor === WHITE ? 'Jij (Wit)' : 'Telefoon 1';
+                labelBlack.textContent = myColor === BLACK ? 'Jij (Zwart)' : 'Telefoon 2';
+            } else {
+                const cfg = LEVELS[currentLevel - 1];
+                avatar.textContent = cfg.emoji;
+                kicker.textContent = `Niveau ${cfg.level} van 10`;
+                name.textContent = cfg.name;
+                labelWhite.textContent = 'Jij (Wit)';
+                labelBlack.textContent = cfg.short;
+            }
+        }
+
+        function updateScoreboard() {
+            let wCount = 0, bCount = 0, wPts = 0, bPts = 0;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const v = state.board[r][c];
+                    if (v > 0) {
+                        wCount++;
+                        wPts += PIECE_INFO[v].pts;
+                    } else if (v < 0) {
+                        bCount++;
+                        bPts += PIECE_INFO[-v].pts;
+                    }
+                }
+            }
+            const diff = wPts - bPts;
+            document.getElementById('score-white').textContent = diff > 0 ? `${wCount} st. (+${diff})` : `${wCount} st.`;
+            document.getElementById('score-black').textContent = diff < 0 ? `${bCount} st. (+${-diff})` : `${bCount} st.`;
+
+            const capW = capturedByWhite.map(t => PIECE_INFO[t].iconB).join('');
+            const capB = capturedByBlack.map(t => PIECE_INFO[t].iconW).join('');
+            document.getElementById('captured-by-white').textContent = capW ? `⚪ ${capW}` : '⚪ —';
+            document.getElementById('captured-by-black').textContent = capB ? `${capB} ⚫` : '— ⚫';
+
+            document.getElementById('pill-white').classList.toggle('active-turn', state.turn === WHITE && gameActive);
+            document.getElementById('pill-black').classList.toggle('active-turn', state.turn === BLACK && gameActive);
+        }
+
+        function updateStatusBanner() {
+            const card = document.getElementById('status-card');
+            const title = document.getElementById('status-title');
+            const sub = document.getElementById('status-sub');
+
+            card.className = 'hud-card';
+            if (!gameActive) return;
+
+            if (gameMode === 'ai' && state.turn === BLACK) {
+                card.classList.add('state-ai');
+                title.textContent = `${LEVELS[currentLevel - 1].emoji} Computer denkt…`;
+                sub.textContent = 'Even kijken welke zet zwart kiest.';
+                return;
+            }
+
+            if (gameMode === 'pvp2') {
+                if (!netConnected) {
+                    card.classList.add('state-check');
+                    title.textContent = '⚠️ Verbinding verbroken';
+                    sub.textContent = 'Ga naar Menu om opnieuw met elkaar te verbinden.';
+                    return;
+                }
+                if (state.turn !== myColor) {
+                    card.classList.add('state-ai');
+                    const oppLabel = state.turn === WHITE ? '⚪ Wit' : '⚫ Zwart';
+                    title.textContent = `⏳ ${oppLabel} is aan zet…`;
+                    sub.textContent = 'Even wachten op de andere telefoon.';
+                    return;
+                }
+            }
+
+            const inCheck = isInCheck(state.board, state.turn);
+            const who = gameMode === 'pvp'
+                ? (state.turn === WHITE ? '⚪ Wit' : '⚫ Zwart')
+                : (gameMode === 'pvp2' && myColor === BLACK ? '⚫ Jij' : '⚪ Jij');
+            const isYou = who === '⚪ Jij' || who === '⚫ Jij';
+
+            // Als een stuk geselecteerd is, toon meteen de leer-tip van dat stuk!
+            const selVal = selectedSquare ? state.board[selectedSquare.r][selectedSquare.c] : EMPTY;
+            const pieceHint = selVal !== EMPTY ? PIECE_INFO[Math.abs(selVal)].shortHint : null;
+
+            if (inCheck) {
+                card.classList.add('state-check');
+                title.textContent = '🚨 SCHAAK!';
+                sub.textContent = pieceHint || `${who}: red je koning — weglopen, blokkeren of slaan!`;
+                return;
+            }
+
+            if (gameMode === 'pvp' && state.turn === BLACK) {
+                card.classList.add('state-black-turn');
+                title.textContent = '⚫ Zwart is aan zet!';
+                sub.textContent = pieceHint || 'Tik op een zwart stuk om je zetten te zien.';
+            } else if (gameMode === 'pvp2' && myColor === BLACK) {
+                card.classList.add('state-black-turn');
+                title.textContent = '⚫ Jij bent aan zet!';
+                sub.textContent = pieceHint || 'Tik op een zwart stuk om je zetten te zien.';
+            } else {
+                title.textContent = `${who} ${isYou ? 'bent' : 'is'} aan zet!`;
+                sub.textContent = pieceHint || 'Tik op een stuk om je groene zetten te zien.';
+            }
+        }
+
+        function scheduleHintTimer() {
+            clearTimeout(hintTimer);
+            if (!autoHintEnabled || !isHumanTurn()) return;
+            hintTimer = setTimeout(() => {
+                if (!isHumanTurn() || selectedSquare) return;
+                showingAutoHint = true;
+                renderBoard();
+            }, 5000);
+        }
+
+        function triggerManualHint() {
+            if (!isHumanTurn() || legalMoves.length === 0) return;
+            SoundFX.select();
+            // Bereken een slimme tip-zet (2 plies diep)
+            const best = chooseBestMove(state, state.turn, { depth: 2, randomChance: 0, jitter: 0, positional: true, quiesce: false, timeMs: 160 }) || legalMoves[0];
+            suggestedMove = { from: { ...best.from }, to: { ...best.to } };
+            selectedSquare = { ...best.from };
+            renderBoard();
+            updateStatusBanner();
+            const pName = PIECE_INFO[Math.abs(state.board[best.from.r][best.from.c])].name;
+            const destSq = `${FILES[best.to.c]}${8 - best.to.r}`;
+            document.getElementById('status-sub').textContent = `💡 Tip: Probeer je ${pName} naar ${destSq} te zetten!`;
+        }
+
+        // ============================================================
+        // 8. RESPONSIVE BORD-GROOTTE BEREKENEN
+        // ============================================================
+        function fitBoardSize() {
+            const stage = document.getElementById('game-stage');
+            const boardEl = document.getElementById('board');
+            const hud = document.getElementById('hud-panel');
+            if (!stage || !boardEl) return;
+
+            const isPortrait = window.innerHeight > window.innerWidth;
+            const stageRect = stage.getBoundingClientRect();
+
+            let available;
+            if (isPortrait) {
+                const hudH = hud ? hud.getBoundingClientRect().height : 190;
+                const maxH = stageRect.height - hudH - 42;
+                const maxW = stageRect.width - 32;
+                available = Math.min(maxW, maxH, 544);
+            } else {
+                const hudMinW = window.innerHeight <= 440 ? 228 : 270;
+                const maxH = stageRect.height - 34;
+                const maxW = stageRect.width - hudMinW - 44;
+                available = Math.min(maxW, maxH, 656);
+            }
+
+            // Rond af op veelvoud van 8 voor haarscherpe vakjes
+            const clamped = Math.max(240, Math.floor(available / 8) * 8);
+            boardEl.style.setProperty('--board-px', `${clamped}px`);
+        }
+
+        window.addEventListener('resize', () => {
+            fitBoardSize();
+            resizeFireworks();
+        });
+        window.addEventListener('orientationchange', () => setTimeout(fitBoardSize, 120));
+
+        // ============================================================
+        // 9. MENU'S, STUKKENGIDS, FULLSCREEN & OUDER-INSTELLINGEN
+        // ============================================================
+        function hideAllOverlays() {
+            document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        }
+
+        function renderPieceGuide() {
+            const grid = document.getElementById('guide-grid');
+            grid.innerHTML = '';
+            [KING, QUEEN, ROOK, BISHOP, KNIGHT, PAWN].forEach(type => {
+                const info = PIECE_INFO[type];
+                const item = document.createElement('div');
+                item.className = 'guide-item';
+                const ptsText = info.pts > 0 ? ` · ${info.pts} ${info.pts === 1 ? 'punt' : 'punten'}` : ' · Belangrijkste stuk!';
+                item.innerHTML = `
+                    <div class="guide-icon">${getPieceSvg(WHITE * type)}</div>
+                    <div>
+                        <h3 class="guide-title">${info.name}${ptsText}</h3>
+                        <p class="guide-desc">${info.guide}</p>
+                    </div>
+                `;
+                grid.appendChild(item);
+            });
+        }
+
+        function renderMenuLevels() {
+            const grid = document.getElementById('levels-grid');
+            grid.innerHTML = '';
+
+            LEVELS.forEach(cfg => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const unlocked = cfg.level <= maxUnlockedLevel;
+                const beaten = cfg.level < maxUnlockedLevel;
+                btn.className = 'level-btn' +
+                    (cfg.level === currentLevel ? ' selected' : '') +
+                    (beaten ? ' beaten' : '');
+                btn.disabled = !unlocked;
+                btn.innerHTML = `
+                    <span class="level-emoji" aria-hidden="true">${unlocked ? cfg.emoji : '🔒'}</span>
+                    <span class="level-num">Niveau ${cfg.level}</span>
+                    <span class="level-name">${unlocked ? cfg.short : 'Gesloten'}</span>
+                `;
+                if (unlocked) {
+                    btn.addEventListener('click', () => {
+                        SoundFX.select();
+                        currentLevel = cfg.level;
+                        renderMenuLevels();
+                    });
+                }
+                grid.appendChild(btn);
+            });
+        }
+
+        // ============================================================
+        // 9B. 2-TELEFOON MULTIPLAYER LOBBY & WSS SYNC
+        // ============================================================
+        function setPvp2View(view) {
+            document.getElementById('pvp2-view-choice').style.display = view === 'choice' ? 'block' : 'none';
+            document.getElementById('pvp2-view-host').style.display = view === 'host' ? 'block' : 'none';
+            document.getElementById('pvp2-view-guest').style.display = view === 'guest' ? 'flex' : 'none';
+        }
+
+        function setPillStatus(id, text, stateCls = '') {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.className = 'pvp2-status-pill' + (stateCls ? ' ' + stateCls : '');
+            el.textContent = text;
+        }
+
+        function openPvp2HostLobby() {
+            cleanupPeer();
+            netRole = 'host';
+            myColor = WHITE;
+            setPvp2View('host');
+            initHostPeer();
+        }
+
+        function initHostPeer() {
+            cleanupPeer();
+            roomCode = makeRoomCode();
+            document.getElementById('pvp2-room-code').textContent = roomCode;
+            const startBtn = document.getElementById('btn-pvp2-start');
+            startBtn.disabled = true;
+            startBtn.textContent = '▶ START POTJE (wacht op speler 2)';
+            setPillStatus('pvp2-host-status', '⏳ Verbinden met spelserver…');
+
+            renderHostQR(roomCode);
+
+            roomLink = createRoomLink(ROOM_TOPIC_PREFIX);
+            roomLink.host(roomCode, {
+                onReady: (bIdx, brokerName) => {
+                    renderHostQR(roomCode, bIdx);
+                    setPillStatus('pvp2-host-status', `⏳ Wachten op Telefoon 2 (code ${roomCode}) · ${brokerName} ✓`);
+                },
+                onPeerOpen: (isReconnect) => {
+                    netConnected = true;
+                    if (!isReconnect) SoundFX.promote();
+                    setPillStatus('pvp2-host-status', '✅ Telefoon 2 (Zwart) is verbonden!', 'connected');
+                    startBtn.disabled = false;
+                    startBtn.textContent = '▶ START POTJE (2 TELEFOONS)!';
+                    if (gameActive) {
+                        sendNetMsg({
+                            type: 'syncState',
+                            state: cloneState(state),
+                            lastMoveFrom,
+                            lastMoveTo,
+                            capturedByWhite: capturedByWhite.slice(),
+                            capturedByBlack: capturedByBlack.slice()
+                        });
+                    } else {
+                        sendNetMsg({ type: 'lobbyReady', roomCode });
+                    }
+                },
+                onData: handleNetMessage,
+                onPeerClose: handlePeerDisconnected,
+                onError: () => {
+                    setPillStatus('pvp2-host-status', '⚠️ Geen spelserver bereikbaar — controleer Wi-Fi of speel op 1 scherm.', 'error');
+                }
+            });
+        }
+
+        function openPvp2GuestLobby(prefillCode = '', bIdx = null) {
+            cleanupPeer();
+            preferredBrokerIdx = Number.isInteger(bIdx) ? bIdx : null;
+            netRole = 'guest';
+            myColor = BLACK;
+            setPvp2View('guest');
+            const input = document.getElementById('pvp2-code-input');
+            input.value = prefillCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+            const btn = document.getElementById('btn-pvp2-connect');
+            btn.disabled = false;
+            btn.textContent = '🔗 VERBINDEN!';
+            setPillStatus('pvp2-guest-status', 'Klaar om te verbinden!');
+            if (input.value.length === 4) {
+                setTimeout(() => connectAsGuest(true), 200);
+            }
+        }
+
+        function connectAsGuest(fromAuto = false) {
+            const input = document.getElementById('pvp2-code-input');
+            const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+            input.value = code;
+            if (code.length !== 4) {
+                setPillStatus('pvp2-guest-status', '⚠️ Vul alle 4 tekens van Telefoon 1 in!', 'error');
+                return;
+            }
+            if (!fromAuto) {
+                SoundFX.ensureCtx();
+                requestFullscreenSafely();
+            }
+            cleanupPeer();
+            roomCode = code;
+            const btn = document.getElementById('btn-pvp2-connect');
+            btn.disabled = true;
+            btn.textContent = '⏳ Verbinden…';
+            setPillStatus('pvp2-guest-status', `⏳ Zoeken naar kamer ${code}…`);
+
+            roomLink = createRoomLink(ROOM_TOPIC_PREFIX);
+            roomLink.join(code, fromAuto ? preferredBrokerIdx : null, {
+                onPeerOpen: (brokerName) => {
+                    netConnected = true;
+                    SoundFX.promote();
+                    setPillStatus('pvp2-guest-status', `✅ Verbonden (${brokerName})! Wachten tot Telefoon 1 op START tikt…`, 'connected');
+                    btn.disabled = true;
+                    btn.textContent = '✅ Verbonden (wachten op start)';
+                },
+                onData: handleNetMessage,
+                onPeerClose: handlePeerDisconnected,
+                onTimeout: (readyBrokers) => {
+                    setPillStatus(
+                        'pvp2-guest-status',
+                        readyBrokers.length > 0
+                            ? `⚠️ Kamer ${code} niet gevonden — klopt de 4-letter code op Telefoon 1?`
+                            : '⚠️ Kan geen spelserver bereiken — controleer Wi-Fi / internet!',
+                        'error'
+                    );
+                    btn.disabled = false;
+                    btn.textContent = '🔄 OPNIEUW VERBINDEN!';
+                }
+            });
+        }
+
+        function handlePeerDisconnected() {
+            netConnected = false;
+            if (gameMode !== 'pvp2') return;
+            if (gameActive) {
+                renderBoard();
+                updateStatusBanner();
+                return;
+            }
+            if (netRole === 'host') {
+                setPillStatus('pvp2-host-status', '⚠️ Telefoon 2 verbroken — scan opnieuw of maak een nieuwe code.', 'error');
+                const startBtn = document.getElementById('btn-pvp2-start');
+                startBtn.disabled = true;
+                startBtn.textContent = '▶ START POTJE (wacht op speler 2)';
+            } else if (netRole === 'guest') {
+                setPillStatus('pvp2-guest-status', '⚠️ Verbinding gestopt — klik nog eens op Verbinden.', 'error');
+                const btn = document.getElementById('btn-pvp2-connect');
+                btn.disabled = false;
+                btn.textContent = '🔗 VERBINDEN!';
+            }
+        }
+
+        function handleNetMessage(msg) {
+            if (!msg || !msg.type) return;
+            if (msg.type === 'lobbyReady') {
+                if (msg.roomCode) roomCode = msg.roomCode;
+                setPillStatus('pvp2-guest-status', '✅ Verbonden met Telefoon 1 (Wit)! Wachten tot het potje start…', 'connected');
+            } else if (msg.type === 'startGame' || msg.type === 'restartGame') {
+                SoundFX.promote();
+                startGame();
+                setTimeout(fitBoardSize, 60);
+            } else if (msg.type === 'syncState' && msg.state && Array.isArray(msg.state.board)) {
+                state = cloneState(msg.state);
+                lastMoveFrom = msg.lastMoveFrom || null;
+                lastMoveTo = msg.lastMoveTo || null;
+                capturedByWhite = Array.isArray(msg.capturedByWhite) ? msg.capturedByWhite.slice() : [];
+                capturedByBlack = Array.isArray(msg.capturedByBlack) ? msg.capturedByBlack.slice() : [];
+                selectedSquare = null;
+                pendingPromoMoves = null;
+                gameActive = true;
+                hideAllOverlays();
+                legalMoves = generateLegalMoves(state, state.turn);
+                updateOpponentHeader();
+                updateScoreboard();
+                updateStatusBanner();
+                renderBoard();
+                setTimeout(fitBoardSize, 60);
+            } else if (msg.type === 'move') {
+                handleRemoteMove(msg);
+            } else if (msg.type === 'leaveGame') {
+                netConnected = false;
+                if (gameActive) {
+                    renderBoard();
+                    const card = document.getElementById('status-card');
+                    card.className = 'hud-card state-check';
+                    document.getElementById('status-title').textContent = '👋 Andere speler gestopt';
+                    document.getElementById('status-sub').textContent = 'Ga naar Menu om een nieuw potje te starten.';
+                }
+            }
+        }
+
+        function updateMenuModeUI() {
+            document.getElementById('tab-ai').classList.toggle('active', gameMode === 'ai');
+            document.getElementById('tab-pvp').classList.toggle('active', gameMode === 'pvp');
+            document.getElementById('tab-pvp2').classList.toggle('active', gameMode === 'pvp2');
+            document.getElementById('level-picker-section').style.display = gameMode === 'ai' ? 'flex' : 'none';
+            document.getElementById('pvp-info-box').style.display = gameMode === 'pvp' ? 'block' : 'none';
+            document.getElementById('pvp2-lobby-box').style.display = gameMode === 'pvp2' ? 'flex' : 'none';
+            document.getElementById('btn-start-play').style.display = gameMode === 'pvp2' ? 'none' : 'block';
+        }
+
+        function openStartMenu(keepPeer = false) {
+            if (!keepPeer && gameMode === 'pvp2') {
+                if (roomLink && roomLink.isConnected()) sendNetMsg({ type: 'leaveGame' });
+                cleanupPeer();
+                netRole = null;
+                setPvp2View('choice');
+            }
+            clearAllTimers();
+            stopFireworks();
+            gameActive = false;
+            hideAllOverlays();
+            renderMenuLevels();
+            updateMenuModeUI();
+            document.getElementById('menu-overlay').classList.remove('hidden');
+            updateFsButtons();
+        }
+
+        function updateSoundButton() {
+            const btn = document.getElementById('btn-sound');
+            btn.textContent = SoundFX.enabled ? '🔊 Aan' : '🔇 Uit';
+        }
+
+        function updateAutoHintButton() {
+            const btn = document.getElementById('btn-toggle-autohint');
+            btn.textContent = autoHintEnabled ? 'AAN' : 'UIT';
+            btn.classList.toggle('off', !autoHintEnabled);
+        }
+
+        // Volledig scherm ondersteuning voor Android Chrome + Chromecast
+        function isStandaloneApp() {
+            return window.matchMedia('(display-mode: fullscreen)').matches
+                || window.matchMedia('(display-mode: standalone)').matches
+                || window.navigator.standalone === true;
+        }
+
+        function requestFullscreenSafely() {
+            if (isStandaloneApp()) return;
+            if (document.fullscreenElement || document.webkitFullscreenElement) return;
+            const el = document.documentElement;
+            const req = el.requestFullscreen || el.webkitRequestFullscreen;
+            if (req) Promise.resolve(req.call(el)).catch(() => { });
+        }
+
+        function toggleFullscreen() {
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+            if (fsEl) {
+                const ex = document.exitFullscreen || document.webkitExitFullscreen;
+                if (ex) Promise.resolve(ex.call(document)).catch(() => { });
+            } else {
+                requestFullscreenSafely();
+            }
+        }
+
+        function updateFsButtons() {
+            const canFs = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+            const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            ['btn-fs-menu', 'btn-fs-pause'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                if (isStandaloneApp() || !canFs) {
+                    btn.style.display = 'none';
+                    return;
+                }
+                btn.style.display = 'inline-flex';
+                btn.textContent = active ? '✕ Sluit volledig scherm' : '⛶ Volledig scherm';
+            });
+            setTimeout(fitBoardSize, 60);
+        }
+
+        document.addEventListener('fullscreenchange', updateFsButtons);
+        document.addEventListener('webkitfullscreenchange', updateFsButtons);
+
+        // ============================================================
+        // 10. VUURWERK ANIMATIE BIJ WINST
+        // ============================================================
+        const fwCanvas = document.getElementById('fireworks');
+        const fwCtx = fwCanvas.getContext('2d');
+        let fwParticles = [];
+        let fwAnimId = null;
+
+        function resizeFireworks() {
+            fwCanvas.width = window.innerWidth;
+            fwCanvas.height = window.innerHeight;
+        }
+        resizeFireworks();
+
+        function spawnBurst(x, y) {
+            const palette = ['#ff6b6b', '#ffd32a', '#2ecc71', '#54a0ff', '#ff9ff3', '#48dbfb'];
+            const color = palette[Math.floor(Math.random() * palette.length)];
+            for (let i = 0; i < 42; i++) {
+                const angle = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.2;
+                const speed = 2.2 + Math.random() * 5.2;
+                fwParticles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1,
+                    size: 2.5 + Math.random() * 2.5,
+                    color
+                });
+            }
+        }
+
+        function loopFireworks() {
+            fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+            if (Math.random() < 0.065) {
+                spawnBurst(
+                    fwCanvas.width * (0.15 + Math.random() * 0.7),
+                    fwCanvas.height * (0.12 + Math.random() * 0.42)
+                );
+            }
+            for (let i = fwParticles.length - 1; i >= 0; i--) {
+                const p = fwParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.09;
+                p.life -= 0.018;
+                if (p.life <= 0) {
+                    fwParticles.splice(i, 1);
+                    continue;
+                }
+                fwCtx.globalAlpha = p.life;
+                fwCtx.fillStyle = p.color;
+                fwCtx.beginPath();
+                fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                fwCtx.fill();
+            }
+            fwCtx.globalAlpha = 1;
+            fwAnimId = requestAnimationFrame(loopFireworks);
+        }
+
+        function startFireworks() {
+            if (!fwAnimId) {
+                spawnBurst(fwCanvas.width * 0.35, fwCanvas.height * 0.25);
+                spawnBurst(fwCanvas.width * 0.65, fwCanvas.height * 0.28);
+                loopFireworks();
+            }
+        }
+
+        function stopFireworks() {
+            if (fwAnimId) {
+                cancelAnimationFrame(fwAnimId);
+                fwAnimId = null;
+            }
+            fwParticles = [];
+            fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+        }
+
+        // ============================================================
+        // 11. EVENT LISTENERS & INITIALISATIE
+        // ============================================================
+        document.getElementById('tab-ai').addEventListener('click', () => {
+            SoundFX.select();
+            if (gameMode === 'pvp2') { cleanupPeer(); netRole = null; setPvp2View('choice'); }
+            gameMode = 'ai';
+            updateMenuModeUI();
+        });
+
+        document.getElementById('tab-pvp').addEventListener('click', () => {
+            SoundFX.select();
+            if (gameMode === 'pvp2') { cleanupPeer(); netRole = null; setPvp2View('choice'); }
+            gameMode = 'pvp';
+            updateMenuModeUI();
+        });
+
+        document.getElementById('tab-pvp2').addEventListener('click', () => {
+            SoundFX.select();
+            gameMode = 'pvp2';
+            if (!roomLink) setPvp2View('choice');
+            updateMenuModeUI();
+        });
+
+        document.getElementById('btn-pvp2-host').addEventListener('click', () => {
+            SoundFX.ensureCtx();
+            SoundFX.select();
+            openPvp2HostLobby();
+        });
+
+        document.getElementById('btn-pvp2-guest').addEventListener('click', () => {
+            SoundFX.ensureCtx();
+            SoundFX.select();
+            openPvp2GuestLobby('');
+        });
+
+        document.getElementById('btn-pvp2-host-back').addEventListener('click', () => {
+            SoundFX.select();
+            cleanupPeer();
+            netRole = null;
+            setPvp2View('choice');
+        });
+
+        document.getElementById('btn-pvp2-new-code').addEventListener('click', () => {
+            SoundFX.select();
+            initHostPeer();
+        });
+
+        document.getElementById('btn-pvp2-start').addEventListener('click', () => {
+            if (!netConnected) return;
+            SoundFX.ensureCtx();
+            SoundFX.promote();
+            requestFullscreenSafely();
+            sendNetMsg({ type: 'startGame' });
+            startGame();
+            setTimeout(fitBoardSize, 60);
+        });
+
+        document.getElementById('btn-pvp2-connect').addEventListener('click', () => {
+            connectAsGuest(false);
+        });
+
+        document.getElementById('pvp2-code-input').addEventListener('input', (e) => {
+            e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        });
+
+        document.getElementById('pvp2-code-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') connectAsGuest(false);
+        });
+
+        document.getElementById('btn-pvp2-guest-back').addEventListener('click', () => {
+            SoundFX.select();
+            cleanupPeer();
+            netRole = null;
+            setPvp2View('choice');
+        });
+
+        document.getElementById('btn-start-play').addEventListener('click', () => {
+            SoundFX.ensureCtx();
+            SoundFX.promote();
+            requestFullscreenSafely();
+            startGame();
+            setTimeout(fitBoardSize, 60);
+        });
+
+        document.getElementById('btn-hint').addEventListener('click', triggerManualHint);
+
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            SoundFX.enabled = !SoundFX.enabled;
+            saveStorage('schakenSoundEnabled', SoundFX.enabled);
+            updateSoundButton();
+            if (SoundFX.enabled) SoundFX.select();
+        });
+
+        let restartConfirmTimer = null;
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            const btn = document.getElementById('btn-restart');
+            if (!restartConfirmTimer) {
+                SoundFX.nudge();
+                btn.textContent = '⚠️ Zeker?';
+                restartConfirmTimer = setTimeout(() => {
+                    restartConfirmTimer = null;
+                    btn.textContent = '🔄 Opnieuw';
+                }, 3000);
+                return;
+            }
+            clearTimeout(restartConfirmTimer);
+            restartConfirmTimer = null;
+            btn.textContent = '🔄 Opnieuw';
+            SoundFX.select();
+            requestRestartGame();
+        });
+
+        document.getElementById('btn-menu').addEventListener('click', () => {
+            SoundFX.select();
+            clearTimeout(hintTimer);
+            document.getElementById('pause-subtitle').textContent = gameMode === 'pvp'
+                ? 'Samen op 1 scherm · Wit vs. Zwart'
+                : gameMode === 'pvp2'
+                    ? `2 Telefoons · Kamer ${roomCode || '----'} · ${myColor === WHITE ? 'Jij speelt Wit' : 'Jij speelt Zwart'}`
+                    : `Niveau ${currentLevel} · ${LEVELS[currentLevel - 1].emoji} ${LEVELS[currentLevel - 1].name}`;
+            document.getElementById('pause-overlay').classList.remove('hidden');
+            updateFsButtons();
+        });
+
+        document.getElementById('btn-resume').addEventListener('click', () => {
+            SoundFX.select();
+            document.getElementById('pause-overlay').classList.add('hidden');
+            scheduleHintTimer();
+        });
+
+        document.getElementById('btn-pause-restart').addEventListener('click', () => {
+            SoundFX.select();
+            requestRestartGame();
+        });
+
+        document.getElementById('btn-back-to-menu').addEventListener('click', () => {
+            SoundFX.select();
+            openStartMenu();
+        });
+
+        document.getElementById('btn-end-menu').addEventListener('click', () => {
+            SoundFX.select();
+            openStartMenu();
+        });
+
+        document.getElementById('btn-fs-menu').addEventListener('click', toggleFullscreen);
+        document.getElementById('btn-fs-pause').addEventListener('click', toggleFullscreen);
+
+        // Stukkengids
+        document.getElementById('btn-guide-menu').addEventListener('click', () => {
+            SoundFX.select();
+            document.getElementById('guide-overlay').classList.remove('hidden');
+        });
+        document.getElementById('btn-guide-pause').addEventListener('click', () => {
+            SoundFX.select();
+            document.getElementById('guide-overlay').classList.remove('hidden');
+        });
+        document.getElementById('btn-guide-close').addEventListener('click', () => {
+            SoundFX.select();
+            document.getElementById('guide-overlay').classList.add('hidden');
+        });
+
+        // Ouder-instellingen
+        document.getElementById('btn-parent-open').addEventListener('click', () => {
+            SoundFX.select();
+            resetConfirmArmed = false;
+            document.getElementById('btn-reset-progress').textContent = '🗑️ Voortgang resetten naar Niveau 1';
+            updateAutoHintButton();
+            document.getElementById('parent-overlay').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-parent-close').addEventListener('click', () => {
+            SoundFX.select();
+            document.getElementById('parent-overlay').classList.add('hidden');
+            renderMenuLevels();
+        });
+
+        document.getElementById('btn-toggle-autohint').addEventListener('click', () => {
+            autoHintEnabled = !autoHintEnabled;
+            saveStorage('schakenAutoHint', autoHintEnabled);
+            updateAutoHintButton();
+            SoundFX.select();
+        });
+
+        document.getElementById('btn-unlock-all').addEventListener('click', () => {
+            maxUnlockedLevel = 10;
+            saveStorage('schakenMaxLevel', 10);
+            SoundFX.promote();
+            renderMenuLevels();
+            document.getElementById('btn-unlock-all').textContent = '✓ Alle 10 niveaus zijn nu open!';
+            setTimeout(() => {
+                document.getElementById('btn-unlock-all').textContent = '🔓 Alle 10 niveaus vrijspelen';
+            }, 1800);
+        });
+
+        document.getElementById('btn-reset-progress').addEventListener('click', () => {
+            const btn = document.getElementById('btn-reset-progress');
+            if (!resetConfirmArmed) {
+                resetConfirmArmed = true;
+                SoundFX.nudge();
+                btn.textContent = '⚠️ Tik nogmaals om zeker te resetten!';
+                return;
+            }
+            resetConfirmArmed = false;
+            maxUnlockedLevel = 1;
+            currentLevel = 1;
+            saveStorage('schakenMaxLevel', 1);
+            SoundFX.move();
+            renderMenuLevels();
+            btn.textContent = '✓ Voortgang teruggezet naar Niveau 1';
+            setTimeout(() => {
+                btn.textContent = '🗑️ Voortgang resetten naar Niveau 1';
+            }, 1800);
+        });
+
+        // Toetsenbord sneltoetsen (desktop)
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const guide = document.getElementById('guide-overlay');
+                const parent = document.getElementById('parent-overlay');
+                const pause = document.getElementById('pause-overlay');
+                const menu = document.getElementById('menu-overlay');
+                if (!guide.classList.contains('hidden')) {
+                    guide.classList.add('hidden');
+                } else if (!parent.classList.contains('hidden')) {
+                    parent.classList.add('hidden');
+                } else if (!pause.classList.contains('hidden')) {
+                    pause.classList.add('hidden');
+                } else if (menu.classList.contains('hidden') && gameActive && !pendingPromoMoves) {
+                    document.getElementById('btn-menu').click();
+                }
+            } else if ((e.key === 'h' || e.key === 'H') && gameActive) {
+                triggerManualHint();
+            } else if ((e.key === 'm' || e.key === 'M') && gameActive) {
+                document.getElementById('btn-sound').click();
+            }
+        });
+
+        // Initialisatie
+        state = createInitialState();
+        renderPieceGuide();
+        updateSoundButton();
+        updateAutoHintButton();
+        updateOpponentHeader();
+        updateScoreboard();
+        renderBoard();
+        openStartMenu();
+        fitBoardSize();
+        requestAnimationFrame(fitBoardSize);
+
+        // Auto-join via QR-code (?join=ABCD)
+        window.addEventListener('beforeunload', cleanupPeer);
+
+        (function checkAutoJoin() {
+            const params = new URLSearchParams(window.location.search);
+            const joinCode = params.get('join');
+            const bParam = params.get('b');
+            const bIdx = bParam !== null ? parseInt(bParam, 10) : null;
+            if (joinCode) {
+                gameMode = 'pvp2';
+                updateMenuModeUI();
+                openPvp2GuestLobby(joinCode.slice(0, 4), Number.isFinite(bIdx) ? bIdx : null);
+            }
+        })();
+    </script>
+</body>
+
+</html>

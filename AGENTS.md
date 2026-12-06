@@ -117,7 +117,8 @@ This document describes the purpose, architecture, and strict requirements for b
 | Left — 7 jaar | De Grote Klus- & Bak-Bouwer | `klus-en-bak-bouwer.html` | 36 themawoorden & betekenissen (interactieve bouw-, afval- en bakwereld) |
 | Left — 7 jaar | Woorden-Kanon | `woorden-kanon.html` | 36 themawoorden & betekenissen (arcade kanon-schietspel met combo's & upgrades) |
 | Left — 7 jaar | Woord-Detective: Kraak de Kluis! | `woord-detective.html` | 36 themawoorden & betekenissen (mysterie met spoor-scanner & laser-koppelkluis) |
-| Left — 7 jaar | Leren Dammen! | `leren-dammen.html` | Nederlands 10×10 dammen met lange dam & meerslag (10 AI-niveaus, 2-spelers 1 scherm & 2 telefoons via PeerJS/QR) |
+| Left — 7 jaar | Leren Dammen! | `leren-dammen.html` | Nederlands 10×10 dammen met lange dam & meerslag (10 AI-niveaus, 2-spelers 1 scherm & 2 telefoons via WSS/QR) |
+| Left — 7 jaar | Leren Schaken! | `leren-schaken.html` | Echt 8×8 schaken met rokade, en passant, promotie & stukkengids (10 AI-niveaus, 2-spelers 1 scherm & 2 telefoons via WSS/QR) |
 | Right — 3 jaar | Kleuren Mandjes | `kleuren-mandjes.html` | Kleuren herkennen & sorteren (slepen of tikken, Nederlandse stem, ballonnenfeest) |
 | Right — 3 jaar | De Kleuren-Trein | `kleuren-trein.html` | Kleurpatronen herkennen & afmaken (ABAB, AABB, ABC, ritmische Nederlandse stem, regenboog-feesttrein) |
 | Right — 3 jaar | Kleur & Vorm Kroon-Maker | `kleur-en-vorm-kroon.html` | Kleur én vorm combineren met slimme afleiders (prinsessenkroon versieren, Nederlandse stem, 3 niveaus) |
