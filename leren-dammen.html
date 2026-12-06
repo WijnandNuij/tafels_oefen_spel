@@ -66,30 +66,38 @@
             box-shadow: none;
         }
 
-        /* Op kleine telefoons (landschap & portret) rand-tot-rand zonder zwarte balken */
-        @media (max-height: 540px) and (orientation: landscape) {
+        /* Op telefoons (landschap & portret) rand-tot-rand gepind aan het echt zichtbare scherm */
+        @media (max-height: 580px) and (orientation: landscape), (pointer: coarse) and (orientation: landscape) {
             #game-stage {
-                width: 100vw;
-                height: 100dvh;
-                max-width: 100vw;
-                max-height: 100dvh;
+                position: fixed;
+                top: var(--stage-top, 0px);
+                left: var(--stage-left, 0px);
+                width: var(--stage-w, 100vw);
+                height: var(--stage-h, 100dvh);
+                max-width: none;
+                max-height: none;
                 border-radius: 0;
+                box-shadow: none;
                 gap: 10px;
-                padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+                padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
             }
         }
 
         @media (orientation: portrait) {
             #game-stage {
-                width: 100vw;
-                height: 100dvh;
-                max-width: 100vw;
-                max-height: 100dvh;
+                position: fixed;
+                top: var(--stage-top, 0px);
+                left: var(--stage-left, 0px);
+                width: var(--stage-w, 100vw);
+                height: var(--stage-h, 100dvh);
+                max-width: none;
+                max-height: none;
                 border-radius: 0;
+                box-shadow: none;
                 flex-direction: column;
                 justify-content: space-between;
                 gap: 8px;
-                padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+                padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
             }
         }
 
@@ -103,13 +111,13 @@
         }
 
         #board-frame {
-            padding: clamp(6px, 1.1vmin, 12px);
+            padding: clamp(5px, 1.1vmin, 12px);
             background: linear-gradient(145deg, #6e3d1e 0%, #4b2610 100%);
+            border: 3px solid #8f542c;
             border-radius: clamp(10px, 1.8vmin, 18px);
             box-shadow:
                 0 12px 30px rgba(0, 0, 0, 0.55),
-                inset 0 2px 3px rgba(255, 224, 178, 0.25),
-                0 0 0 3px #8f542c;
+                inset 0 2px 3px rgba(255, 224, 178, 0.25);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -120,8 +128,8 @@
             width: var(--board-px);
             height: var(--board-px);
             display: grid;
-            grid-template-columns: repeat(10, 1fr);
-            grid-template-rows: repeat(10, 1fr);
+            grid-template-columns: repeat(10, minmax(0, 1fr));
+            grid-template-rows: repeat(10, minmax(0, 1fr));
             border: 3px solid #3a1d0b;
             border-radius: 4px;
             overflow: hidden;
@@ -137,6 +145,9 @@
             align-items: center;
             width: 100%;
             height: 100%;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
             touch-action: none;
         }
 
@@ -647,6 +658,51 @@
                 min-height: 40px;
                 font-size: 0.82rem;
                 border-radius: 12px;
+            }
+        }
+
+        /* Extra compact bij open browser-adresbalk in landschap */
+        @media (max-height: 360px) and (orientation: landscape) {
+            #hud-panel {
+                gap: 4px;
+            }
+
+            .hud-card {
+                padding: 4px 8px;
+                border-radius: 12px;
+            }
+
+            .opponent-avatar {
+                width: 30px;
+                height: 30px;
+                font-size: 1.1rem;
+                border-radius: 9px;
+            }
+
+            .opponent-kicker {
+                font-size: 0.62rem;
+            }
+
+            .opponent-name {
+                font-size: 0.86rem;
+            }
+
+            #status-title {
+                font-size: 0.88rem;
+            }
+
+            #status-sub {
+                font-size: 0.68rem;
+            }
+
+            .score-pill {
+                padding: 3px 5px;
+            }
+
+            .hud-btn {
+                min-height: 34px;
+                font-size: 0.74rem;
+                padding: 3px 6px;
             }
         }
 
@@ -3053,38 +3109,134 @@
         // ============================================================
         // 8. RESPONSIVE BORD-GROOTTE BEREKENEN
         // ============================================================
+        function getVisibleViewport() {
+            const vv = window.visualViewport;
+            const w = vv ? Math.min(window.innerWidth, vv.width) : window.innerWidth;
+            const h = vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight;
+            const top = vv ? Math.max(0, Math.floor(vv.offsetTop)) : 0;
+            const left = vv ? Math.max(0, Math.floor(vv.offsetLeft)) : 0;
+            return {
+                w: Math.max(1, Math.floor(w)),
+                h: Math.max(1, Math.floor(h)),
+                top,
+                left
+            };
+        }
+
+        function syncViewportVars() {
+            const activeTag = document.activeElement && document.activeElement.tagName;
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+            const vp = getVisibleViewport();
+            const rootStyle = document.documentElement.style;
+            rootStyle.setProperty('--stage-w', `${vp.w}px`);
+            rootStyle.setProperty('--stage-h', `${vp.h}px`);
+            rootStyle.setProperty('--stage-top', `${vp.top}px`);
+            rootStyle.setProperty('--stage-left', `${vp.left}px`);
+        }
+
         function fitBoardSize() {
+            syncViewportVars();
             const stage = document.getElementById('game-stage');
+            const frame = document.getElementById('board-frame');
             const boardEl = document.getElementById('board');
             const hud = document.getElementById('hud-panel');
             if (!stage || !boardEl) return;
 
-            const isPortrait = window.innerHeight > window.innerWidth;
+            const vp = getVisibleViewport();
+            const isPortrait = vp.h > vp.w;
             const stageRect = stage.getBoundingClientRect();
+            const stageStyle = getComputedStyle(stage);
+            const padTop = parseFloat(stageStyle.paddingTop) || 0;
+            const padBottom = parseFloat(stageStyle.paddingBottom) || 0;
+            const padLeft = parseFloat(stageStyle.paddingLeft) || 0;
+            const padRight = parseFloat(stageStyle.paddingRight) || 0;
+            const colGap = parseFloat(stageStyle.columnGap || stageStyle.gap) || 10;
+            const rowGap = parseFloat(stageStyle.rowGap || stageStyle.gap) || 8;
+
+            let frameExtraH = 22;
+            let frameExtraW = 22;
+            if (frame) {
+                const fs = getComputedStyle(frame);
+                frameExtraH = (parseFloat(fs.paddingTop) || 0) + (parseFloat(fs.paddingBottom) || 0)
+                    + (parseFloat(fs.borderTopWidth) || 0) + (parseFloat(fs.borderBottomWidth) || 0);
+                frameExtraW = (parseFloat(fs.paddingLeft) || 0) + (parseFloat(fs.paddingRight) || 0)
+                    + (parseFloat(fs.borderLeftWidth) || 0) + (parseFloat(fs.borderRightWidth) || 0);
+            }
+
+            const usableW = Math.min(stageRect.width, vp.w);
+            const usableH = Math.min(stageRect.height, vp.h);
+            const contentW = usableW - padLeft - padRight;
+            const contentH = usableH - padTop - padBottom;
+            const safetyMargin = 10;
 
             let available;
             if (isPortrait) {
                 const hudH = hud ? hud.getBoundingClientRect().height : 190;
-                const maxH = stageRect.height - hudH - 42;
-                const maxW = stageRect.width - 32;
+                const maxH = contentH - hudH - rowGap - frameExtraH - safetyMargin;
+                const maxW = contentW - frameExtraW - safetyMargin;
                 available = Math.min(maxW, maxH, 540);
             } else {
-                const hudMinW = window.innerHeight <= 440 ? 225 : 265;
-                const maxH = stageRect.height - 34;
-                const maxW = stageRect.width - hudMinW - 44;
+                const hudMinW = hud
+                    ? (parseFloat(getComputedStyle(hud).minWidth) || (vp.h <= 440 ? 210 : 225))
+                    : (vp.h <= 440 ? 210 : 225);
+                const maxH = contentH - frameExtraH - safetyMargin;
+                const maxW = contentW - hudMinW - colGap - frameExtraW - safetyMargin;
                 available = Math.min(maxW, maxH, 660);
             }
 
-            // Rond af op veelvoud van 10 voor haarscherpe vakjes
-            const clamped = Math.max(240, Math.floor(available / 10) * 10);
+            // Rond af op veelvoud van 10 voor haarscherpe vakjes, maar dwing nooit groter dan available
+            const floored = Math.floor(available / 10) * 10;
+            const clamped = Math.max(160, Math.min(floored, 660));
             boardEl.style.setProperty('--board-px', `${clamped}px`);
+
+            // Extra nacontrole: voorkom dat de onderste rij ooit onder het zichtbare scherm valt
+            if (frame) {
+                const fr = frame.getBoundingClientRect();
+                const visibleBottom = Math.min(stageRect.bottom - padBottom, vp.top + vp.h - 4);
+                const visibleTop = Math.max(stageRect.top + padTop, vp.top + 4);
+                const overflowY = Math.max(0, fr.bottom - visibleBottom) + Math.max(0, visibleTop - fr.top);
+                if (overflowY > 1) {
+                    const shrunk = Math.max(160, Math.floor((clamped - overflowY - 4) / 10) * 10);
+                    boardEl.style.setProperty('--board-px', `${shrunk}px`);
+                }
+            }
+        }
+
+        let fitRafId = null;
+        function scheduleFitBoard() {
+            if (fitRafId) cancelAnimationFrame(fitRafId);
+            fitRafId = requestAnimationFrame(() => {
+                fitRafId = null;
+                fitBoardSize();
+            });
+        }
+
+        function scheduleSettledFit() {
+            scheduleFitBoard();
+            setTimeout(fitBoardSize, 80);
+            setTimeout(fitBoardSize, 250);
+            setTimeout(fitBoardSize, 500);
         }
 
         window.addEventListener('resize', () => {
-            fitBoardSize();
+            scheduleFitBoard();
             resizeFireworks();
         });
-        window.addEventListener('orientationchange', () => setTimeout(fitBoardSize, 120));
+        window.addEventListener('orientationchange', scheduleSettledFit);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', () => {
+                scheduleFitBoard();
+                resizeFireworks();
+            });
+            window.visualViewport.addEventListener('scroll', scheduleFitBoard);
+        }
+        if (typeof ResizeObserver !== 'undefined') {
+            const layoutObserver = new ResizeObserver(() => scheduleFitBoard());
+            const stageEl = document.getElementById('game-stage');
+            const hudEl = document.getElementById('hud-panel');
+            if (stageEl) layoutObserver.observe(stageEl);
+            if (hudEl) layoutObserver.observe(hudEl);
+        }
 
         // ============================================================
         // 9. MENU'S, FULLSCREEN & OUDER-INSTELLINGEN
@@ -3280,7 +3432,7 @@
             } else if (msg.type === 'startGame' || msg.type === 'restartGame') {
                 SoundFX.king();
                 startGame();
-                setTimeout(fitBoardSize, 60);
+                scheduleSettledFit();
             } else if (msg.type === 'syncState' && Array.isArray(msg.board)) {
                 board = msg.board;
                 currentPlayer = msg.currentPlayer;
@@ -3298,7 +3450,7 @@
                 updateScoreboard();
                 updateStatusBanner();
                 renderBoard();
-                setTimeout(fitBoardSize, 60);
+                scheduleSettledFit();
             } else if (msg.type === 'step') {
                 handleRemoteStep(msg);
             } else if (msg.type === 'leaveGame') {
@@ -3389,7 +3541,7 @@
                 btn.style.display = 'inline-flex';
                 btn.textContent = active ? '✕ Sluit volledig scherm' : '⛶ Volledig scherm';
             });
-            setTimeout(fitBoardSize, 60);
+            scheduleSettledFit();
         }
 
         document.addEventListener('fullscreenchange', updateFsButtons);
@@ -3526,7 +3678,7 @@
             requestFullscreenSafely();
             sendNetMsg({ type: 'startGame' });
             startGame();
-            setTimeout(fitBoardSize, 60);
+            scheduleSettledFit();
         });
 
         document.getElementById('btn-pvp2-connect').addEventListener('click', () => {
@@ -3553,7 +3705,7 @@
             SoundFX.king();
             requestFullscreenSafely();
             startGame();
-            setTimeout(fitBoardSize, 60);
+            scheduleSettledFit();
         });
 
         document.getElementById('btn-hint').addEventListener('click', triggerManualHint);
@@ -3701,8 +3853,7 @@
         updateScoreboard();
         renderBoard();
         openStartMenu();
-        fitBoardSize();
-        requestAnimationFrame(fitBoardSize);
+        scheduleSettledFit();
 
         // Auto-join via QR-code (?join=ABCD)
         window.addEventListener('beforeunload', cleanupPeer);
